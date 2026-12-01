@@ -307,7 +307,8 @@ func TestOperations_NonCommitEvent(t *testing.T) {
 	}
 
 	var count int
-	for range evt.Operations() {
+	for _, err := range evt.Operations() {
+		require.NoError(t, err)
 		count++
 	}
 	assert.Equal(t, 0, count)
@@ -424,7 +425,8 @@ func TestOperations_SyncEvent_NoSyncClient(t *testing.T) {
 	}
 
 	var count int
-	for range evt.Operations() {
+	for _, err := range evt.Operations() {
+		require.NoError(t, err)
 		count++
 	}
 	assert.Equal(t, 0, count)

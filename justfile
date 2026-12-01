@@ -26,7 +26,7 @@ test *ARGS="./...":
 
 # Runs the tests (including long-running tests)
 test-long *ARGS="./...":
-    gotestsum --format-hide-empty-pkg --format-icons hivis -- -count=1 {{ARGS}}
+    gotestsum --format-hide-empty-pkg --format-icons hivis --hide-summary skipped -- -count=1 {{ARGS}}
 
 # Runs the tests with the race detector enabled
 test-race *ARGS="./...":

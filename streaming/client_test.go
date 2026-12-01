@@ -280,7 +280,8 @@ func TestContextCancellation(t *testing.T) {
 	}()
 
 	var count int
-	for range client.Events(ctx) {
+	for _, err := range client.Events(ctx) {
+		require.NoError(t, err)
 		count++
 	}
 	assert.Equal(t, 0, count)

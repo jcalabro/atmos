@@ -963,7 +963,8 @@ func TestVerifiedStream_ParallelCtxCancelsInflightVerifier(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for range client.Events(ctx) {
+		for _, err := range client.Events(ctx) {
+			assert.NoError(t, err)
 		}
 	}()
 
@@ -1022,7 +1023,7 @@ func TestDropError_SuppressedAccounting(t *testing.T) {
 	require.Equal(t, uint64(6), suppressedDrops, "6 drops should be suppressed once the buffer is full")
 
 	// Drain one slot to make room.
-	<-asyncErr
+	require.Error(t, <-asyncErr)
 
 	// Next emit should succeed AND carry the accumulated suppression.
 	emit(11)

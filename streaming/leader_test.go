@@ -326,7 +326,8 @@ func TestLeaderClient_StopsOnLockLoss(t *testing.T) {
 	})
 
 	var count int
-	for range client.Events(ctx) {
+	for _, err := range client.Events(ctx) {
+		require.NoError(t, err)
 		count++
 		if count == 3 {
 			ml.setRenewErr(ErrNotHolder)
@@ -443,7 +444,8 @@ func TestLeaderClient_GracefulShutdown(t *testing.T) {
 	})
 
 	var count int
-	for range client.Events(ctx) {
+	for _, err := range client.Events(ctx) {
+		require.NoError(t, err)
 		count++
 		if count >= 3 {
 			cancel()
@@ -485,7 +487,8 @@ func TestLeaderClient_ContextCancelDuringAcquisition(t *testing.T) {
 	}()
 
 	var count int
-	for range client.Events(ctx) {
+	for _, err := range client.Events(ctx) {
+		require.NoError(t, err)
 		count++
 	}
 
@@ -516,7 +519,8 @@ func TestLeaderClient_PanicReleasesLock(t *testing.T) {
 	defer cancel()
 
 	assert.Panics(t, func() {
-		for range client.Events(ctx) {
+		for _, err := range client.Events(ctx) {
+			require.NoError(t, err)
 			panic("boom")
 		}
 	})
@@ -641,7 +645,8 @@ func TestLeaderClient_IsLeader(t *testing.T) {
 	assert.False(t, client.IsLeader())
 
 	sawLeaderTrue := false
-	for range client.Events(ctx) {
+	for _, err := range client.Events(ctx) {
+		require.NoError(t, err)
 		if becameLeader.Load() && client.IsLeader() {
 			sawLeaderTrue = true
 			cancel()
@@ -675,7 +680,8 @@ func TestLeaderClient_Close(t *testing.T) {
 
 	// Breaking out of the range loop terminates the iterator, which runs
 	// the deferred releaseOnShutdown.
-	for range client.Events(ctx) {
+	for _, err := range client.Events(ctx) {
+		require.NoError(t, err)
 		break
 	}
 
@@ -909,7 +915,8 @@ func TestLeaderClient_MultiNode_OnlyOneConsumes(t *testing.T) {
 
 		idx := i
 		wg.Go(func() {
-			for range client.Events(ctx) {
+			for _, err := range client.Events(ctx) {
+				assert.NoError(t, err)
 				events[idx].Add(1)
 			}
 		})
@@ -1349,7 +1356,8 @@ func TestLeaderClient_ImmediateContextCancel(t *testing.T) {
 	})
 
 	var count int
-	for range client.Events(ctx) {
+	for _, err := range client.Events(ctx) {
+		require.NoError(t, err)
 		count++
 	}
 

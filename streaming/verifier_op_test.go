@@ -34,7 +34,8 @@ func TestEvent_OperationsUsesEmptyVerifiedOpsWhenVerifierRan(t *testing.T) {
 	evt := streaming.NewEventWithVerifiedOpsForTest(nil)
 
 	count := 0
-	for range evt.Operations() {
+	for _, err := range evt.Operations() {
+		require.NoError(t, err)
 		count++
 	}
 	assert.Equal(t, 0, count)

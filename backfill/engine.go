@@ -726,7 +726,7 @@ func (e *Engine) dispatchBatch(ctx context.Context, jobs chan<- repoJob, batch [
 		case <-ctx.Done():
 			e.releaseClaims(batch[i:])
 			for range sent {
-				<-done
+				<-done //nolint:errcheck // draining in-flight jobs after context cancellation
 			}
 			return ctx.Err()
 		case jobs <- job:

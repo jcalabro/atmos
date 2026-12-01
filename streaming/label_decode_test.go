@@ -322,7 +322,8 @@ func TestOperations_NilForLabelEvents(t *testing.T) {
 
 	// Operations() should yield nothing for label events.
 	var ops int
-	for range evt.Operations() {
+	for _, err := range evt.Operations() {
+		require.NoError(t, err)
 		ops++
 	}
 	assert.Equal(t, 0, ops)

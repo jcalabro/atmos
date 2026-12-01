@@ -442,7 +442,8 @@ func TestJetstream_Integration_QueryParams(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for range client.Events(ctx) {
+		for _, err := range client.Events(ctx) {
+			assert.NoError(t, err)
 		}
 	}()
 

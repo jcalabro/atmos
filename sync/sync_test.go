@@ -686,7 +686,8 @@ func TestListRepos_ContextCanceled(t *testing.T) {
 	cancel() // cancel before iterating
 
 	count := 0
-	for range sc.ListRepos(ctx, 1000, "") {
+	for _, err := range sc.ListRepos(ctx, 1000, "") {
+		require.NoError(t, err)
 		count++
 	}
 	assert.Equal(t, 0, count)
@@ -899,7 +900,8 @@ func TestListRepos_StartCursor(t *testing.T) {
 	xc := &xrpc.Client{Host: srv.URL, Retry: gt.Some(xrpc.RetryPolicy{MaxAttempts: gt.Some(1)})}
 	sc := sync.NewClient(sync.Options{Client: xc})
 
-	for range sc.ListRepos(context.Background(), 1000, "resume-from-here") {
+	for _, err := range sc.ListRepos(context.Background(), 1000, "resume-from-here") {
+		require.NoError(t, err)
 	}
 	assert.Equal(t, "resume-from-here", firstCursor)
 }

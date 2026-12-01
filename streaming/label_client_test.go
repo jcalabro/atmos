@@ -94,7 +94,8 @@ func TestLabelClient_HappyPath(t *testing.T) {
 	assert.Equal(t, int64(2), events[1].Seq)
 
 	// Operations() yields nothing for label events.
-	for range events[0].Operations() {
+	for _, err := range events[0].Operations() {
+		require.NoError(t, err)
 		t.Fatal("Operations() should yield nothing for label events")
 	}
 
