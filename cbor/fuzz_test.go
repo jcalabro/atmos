@@ -2,7 +2,9 @@ package cbor
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
+	"math"
 	"testing"
 	"unicode/utf8"
 )
@@ -81,6 +83,10 @@ func FuzzParseCIDBytes(f *testing.F) {
 		if err != nil {
 			return
 		}
+		// Canonicality: accepted bytes must match cid.Bytes() byte-for-byte.
+		if !bytes.Equal(cid.Bytes(), data) {
+			t.Fatalf("non-canonical CID bytes accepted: %x != %x", data, cid.Bytes())
+		}
 		// Round-trip: Bytes() should produce equivalent CID.
 		rt, err := ParseCIDBytes(cid.Bytes())
 		if err != nil {
@@ -112,19 +118,23 @@ func FuzzParseCIDPrefix(f *testing.F) {
 		if n > len(data) {
 			t.Fatalf("consumed %d bytes but input only has %d", n, len(data))
 		}
-		// Round-trip through Bytes and re-parse must match.
-		rt, err := ParseCIDBytes(cid.Bytes())
+		// Canonicality: consumed prefix must equal cid.Bytes().
+		if !bytes.Equal(cid.Bytes(), data[:n]) {
+			t.Fatalf("non-canonical CID prefix accepted: %x != %x", data[:n], cid.Bytes())
+		}
+		// Must agree with ParseCIDBytes on the consumed prefix.
+		rt, err := ParseCIDBytes(data[:n])
 		if err != nil {
-			t.Fatalf("round-trip failed: %v", err)
+			t.Fatalf("ParseCIDBytes rejected prefix accepted by ParseCIDPrefix: %v", err)
 		}
 		if !cid.Equal(rt) {
-			t.Fatalf("round-trip mismatch")
+			t.Fatalf("ParseCIDPrefix vs ParseCIDBytes mismatch")
 		}
 	})
 }
 
-// FuzzReadText tests that ReadText never panics on arbitrary input and that
-// successfully decoded strings can be round-tripped through AppendText.
+// FuzzReadText tests that ReadText never panics on arbitrary input, validates
+// UTF-8, enforces canonicality, agrees with ReadTextKey, and round-trips.
 func FuzzReadText(f *testing.F) {
 	f.Add([]byte{0x60})                // ""
 	f.Add([]byte{0x63, 'a', 'b', 'c'}) // "abc"
@@ -134,11 +144,25 @@ func FuzzReadText(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		s, newPos, err := ReadText(data, 0)
+		ks, ke, kp, kErr := ReadTextKey(data, 0)
+		if (err == nil) != (kErr == nil) {
+			t.Fatalf("ReadText err=%v but ReadTextKey err=%v", err, kErr)
+		}
 		if err != nil {
 			return
 		}
-		// Round-trip: encode the string back and re-decode.
+		if kp != newPos || string(data[ks:ke]) != s {
+			t.Fatalf("ReadText=(%q, %d) vs ReadTextKey=(%q, %d)", s, newPos, string(data[ks:ke]), kp)
+		}
+		if !utf8.ValidString(s) {
+			t.Fatalf("ReadText accepted invalid UTF-8: %x", s)
+		}
+		// Canonicality: re-encoded bytes must match consumed slice.
 		encoded := AppendText(nil, s)
+		if !bytes.Equal(encoded, data[:newPos]) {
+			t.Fatalf("non-canonical text accepted: %x re-encoded to %x", data[:newPos], encoded)
+		}
+		// Round-trip: encode the string back and re-decode.
 		s2, newPos2, err := ReadText(encoded, 0)
 		if err != nil {
 			t.Fatalf("round-trip decode failed: %v", err)
@@ -149,12 +173,11 @@ func FuzzReadText(f *testing.F) {
 		if newPos2 != len(encoded) {
 			t.Fatalf("round-trip consumed %d bytes, expected %d", newPos2, len(encoded))
 		}
-		_ = newPos
 	})
 }
 
-// FuzzReadCIDLink tests that ReadCIDLink never panics on arbitrary input and
-// that successfully decoded CIDs round-trip through AppendCIDLink.
+// FuzzReadCIDLink tests that ReadCIDLink never panics on arbitrary input,
+// enforces canonicality, and round-trips through AppendCIDLink.
 func FuzzReadCIDLink(f *testing.F) {
 	// Valid CID link.
 	c := ComputeCID(CodecDagCBOR, []byte("test"))
@@ -171,8 +194,10 @@ func FuzzReadCIDLink(f *testing.F) {
 		if end > len(data) {
 			t.Fatalf("consumed %d bytes but input only has %d", end, len(data))
 		}
-		// Round-trip: encode back and re-decode.
 		encoded := AppendCIDLink(nil, &cid)
+		if !bytes.Equal(encoded, data[:end]) {
+			t.Fatalf("non-canonical CID link accepted: %x != %x", data[:end], encoded)
+		}
 		cid2, end2, err := ReadCIDLink(encoded, 0)
 		if err != nil {
 			t.Fatalf("round-trip decode failed: %v", err)
@@ -186,21 +211,26 @@ func FuzzReadCIDLink(f *testing.F) {
 	})
 }
 
-// FuzzReadUvarint tests that ReadUvarint never panics on arbitrary input and
-// that successfully decoded values round-trip through AppendUvarint.
+// FuzzReadUvarint tests that ReadUvarint matches encoding/binary.Uvarint on all
+// inputs (including overflow rejection) and round-trips through AppendUvarint.
 func FuzzReadUvarint(f *testing.F) {
 	f.Add([]byte{0x00})
 	f.Add([]byte{0x7f})
 	f.Add([]byte{0x80, 0x01})
 	f.Add([]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01}) // max uint64
+	f.Add([]byte{0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02}) // overflow
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		val, n, err := ReadUvarint(data)
+		stdVal, stdN := binary.Uvarint(data)
 		if err != nil {
+			if stdN > 0 {
+				t.Fatalf("ReadUvarint rejected %x (%v) but binary.Uvarint returned (%d, %d)", data, err, stdVal, stdN)
+			}
 			return
 		}
-		if n > len(data) {
-			t.Fatalf("consumed %d bytes but input only has %d", n, len(data))
+		if stdN <= 0 || stdVal != val || stdN != n {
+			t.Fatalf("ReadUvarint(%x)=(%d,%d) disagrees with binary.Uvarint=(%d,%d)", data, val, n, stdVal, stdN)
 		}
 		// Round-trip.
 		encoded := AppendUvarint(nil, val)
@@ -208,21 +238,42 @@ func FuzzReadUvarint(f *testing.F) {
 		if err != nil {
 			t.Fatalf("round-trip decode failed: %v", err)
 		}
-		if val != val2 {
-			t.Fatalf("round-trip mismatch: %d vs %d", val, val2)
-		}
-		if n2 != len(encoded) {
-			t.Fatalf("round-trip consumed %d bytes, expected %d", n2, len(encoded))
+		if val != val2 || n2 != len(encoded) {
+			t.Fatalf("round-trip mismatch: (%d,%d) vs (%d,%d)", val, len(encoded), val2, n2)
 		}
 	})
 }
 
-// FuzzReadInt tests that ReadInt never panics on arbitrary input and that
-// successfully decoded values round-trip through AppendInt.
+// FuzzReadUvarintMinimal tests that ReadUvarintMinimal enforces canonical minimal
+// encoding and the 9-byte (63-bit) multiformats cap.
+func FuzzReadUvarintMinimal(f *testing.F) {
+	f.Add([]byte{0x00})
+	f.Add([]byte{0x7f})
+	f.Add([]byte{0x80, 0x00}) // non-minimal
+	f.Add([]byte{0x80, 0x01})
+	f.Add([]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f}) // max 63-bit
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		val, n, err := ReadUvarintMinimal(data)
+		if err != nil {
+			return
+		}
+		if n < 1 || n > 9 || n > len(data) {
+			t.Fatalf("invalid consumed length %d for len %d", n, len(data))
+		}
+		encoded := AppendUvarint(nil, val)
+		if !bytes.Equal(encoded, data[:n]) {
+			t.Fatalf("non-minimal varint accepted: %x != %x", data[:n], encoded)
+		}
+	})
+}
+
+// FuzzReadInt tests that ReadInt never panics, enforces canonicality, and
+// round-trips through AppendInt.
 func FuzzReadInt(f *testing.F) {
 	f.Add([]byte{0x00})                                                 // 0
 	f.Add([]byte{0x18, 0x18})                                           // 24
-	f.Add([]byte{0x38, 0x00})                                           // -1
+	f.Add([]byte{0x20})                                                 // -1
 	f.Add([]byte{0x39, 0x01, 0x00})                                     // -257
 	f.Add([]byte{0x1b, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}) // max int64
 
@@ -231,24 +282,22 @@ func FuzzReadInt(f *testing.F) {
 		if err != nil {
 			return
 		}
-		// Round-trip.
 		encoded := AppendInt(nil, val)
+		if !bytes.Equal(encoded, data[:newPos]) {
+			t.Fatalf("non-canonical int accepted: %x != %x", data[:newPos], encoded)
+		}
 		val2, newPos2, err := ReadInt(encoded, 0)
 		if err != nil {
 			t.Fatalf("round-trip decode failed: %v", err)
 		}
-		if val != val2 {
-			t.Fatalf("round-trip mismatch: %d vs %d", val, val2)
+		if val != val2 || newPos2 != len(encoded) {
+			t.Fatalf("round-trip mismatch: (%d,%d) vs (%d,%d)", val, len(encoded), val2, newPos2)
 		}
-		if newPos2 != len(encoded) {
-			t.Fatalf("round-trip consumed %d bytes, expected %d", newPos2, len(encoded))
-		}
-		_ = newPos
 	})
 }
 
-// FuzzReadFloat64 tests that ReadFloat64 never panics on arbitrary input and
-// rejects NaN/Infinity per DAG-CBOR rules.
+// FuzzReadFloat64 tests that ReadFloat64 never panics, rejects NaN/Infinity,
+// enforces canonicality, and round-trips through AppendFloat64.
 func FuzzReadFloat64(f *testing.F) {
 	f.Add(AppendFloat64(nil, 0.0))
 	f.Add(AppendFloat64(nil, 3.141592653589793))
@@ -261,19 +310,20 @@ func FuzzReadFloat64(f *testing.F) {
 		if err != nil {
 			return
 		}
-		// Round-trip.
+		if math.IsNaN(val) || math.IsInf(val, 0) {
+			t.Fatalf("ReadFloat64 accepted non-finite float: %g", val)
+		}
 		encoded := AppendFloat64(nil, val)
+		if !bytes.Equal(encoded, data[:newPos]) {
+			t.Fatalf("non-canonical float64 accepted: %x != %x", data[:newPos], encoded)
+		}
 		val2, newPos2, err := ReadFloat64(encoded, 0)
 		if err != nil {
 			t.Fatalf("round-trip decode failed: %v", err)
 		}
-		if val != val2 {
+		if math.Float64bits(val) != math.Float64bits(val2) || newPos2 != len(encoded) {
 			t.Fatalf("round-trip mismatch: %g vs %g", val, val2)
 		}
-		if newPos2 != len(encoded) {
-			t.Fatalf("round-trip consumed %d bytes, expected %d", newPos2, len(encoded))
-		}
-		_ = newPos
 	})
 }
 
@@ -329,6 +379,10 @@ func FuzzParseCIDString(f *testing.F) {
 		c, err := ParseCIDString(s)
 		if err != nil {
 			return
+		}
+		// Canonicality: accepted string must match c.String() exactly.
+		if c.String() != s {
+			t.Fatalf("non-canonical CID string accepted: %q != %q", s, c.String())
 		}
 		rt, err := ParseCIDString(c.String())
 		if err != nil {
@@ -626,32 +680,69 @@ func FuzzUnmarshalReader(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		// UnmarshalReader is a streaming decoder — it reads one value and
-		// stops without rejecting trailing bytes. Unmarshal wraps the same
-		// decoder but additionally rejects trailing bytes. So we can only
-		// compare when Unmarshal succeeds (no trailing bytes).
+		// stops without rejecting trailing bytes. Unmarshal rejects trailing
+		// bytes. Compare bidirectionally whenever no trailing bytes remain.
 		val1, err1 := Unmarshal(data)
-		if err1 != nil {
-			// Unmarshal rejected it. UnmarshalReader must still not panic.
-			_, _ = UnmarshalReader(bytes.NewReader(data))
+		r := bytes.NewReader(data)
+		val2, err2 := UnmarshalReader(r)
+
+		if err1 == nil {
+			if err2 != nil {
+				t.Fatalf("Unmarshal succeeded but UnmarshalReader failed: %v", err2)
+			}
+			if r.Len() != 0 {
+				t.Fatalf("Unmarshal consumed all bytes but UnmarshalReader left %d bytes", r.Len())
+			}
+		} else {
+			if err2 == nil && r.Len() == 0 {
+				t.Fatalf("UnmarshalReader accepted full input %x that Unmarshal rejected (%v)", data, err1)
+			}
 			return
 		}
 
-		val2, err2 := UnmarshalReader(bytes.NewReader(data))
-		if err2 != nil {
-			t.Fatalf("Unmarshal succeeded but UnmarshalReader failed: %v", err2)
-		}
-
-		// Both values should re-encode identically.
+		// Both values should re-encode identically, and Encoder.WriteValue
+		// must match Marshal byte-for-byte.
 		enc1, e1 := Marshal(val1)
 		enc2, e2 := Marshal(val2)
-		if (e1 == nil) != (e2 == nil) {
-			t.Fatalf("Marshal after Unmarshal err=%v but after UnmarshalReader err=%v", e1, e2)
-		}
-		if e1 != nil {
-			return
+		if e1 != nil || e2 != nil {
+			t.Fatalf("Marshal failed after decode: e1=%v e2=%v", e1, e2)
 		}
 		if !bytes.Equal(enc1, enc2) {
 			t.Fatalf("Unmarshal and UnmarshalReader produced different values")
+		}
+		var encBuf bytes.Buffer
+		if err := NewEncoder(&encBuf).WriteValue(val1); err != nil {
+			t.Fatalf("Encoder.WriteValue failed: %v", err)
+		}
+		if !bytes.Equal(enc1, encBuf.Bytes()) {
+			t.Fatalf("Encoder.WriteValue (%x) != Marshal (%x)", encBuf.Bytes(), enc1)
+		}
+	})
+}
+
+// FuzzReadJSONBytesObject tests the ATProto JSON {"$bytes":"..."} sentinel parser.
+func FuzzReadJSONBytesObject(f *testing.F) {
+	f.Add(AppendJSONBytes(nil, []byte{0xDE, 0xAD, 0xBE, 0xEF}))
+	f.Add(AppendJSONBytes(nil, nil))
+	f.Add([]byte(`{"$bytes":"aGVsbG8"}`))
+	f.Add([]byte(`"aGVsbG8"`))
+	f.Add([]byte(`{"$bytes":"aGVsbG8","extra":1}`))
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		decoded, end, err := ReadJSONBytesObject(data, 0)
+		if err != nil {
+			return
+		}
+		if end > len(data) {
+			t.Fatalf("consumed %d bytes but input only has %d", end, len(data))
+		}
+		encoded := AppendJSONBytes(nil, decoded)
+		rt, end2, err := ReadJSONBytesObject(encoded, 0)
+		if err != nil {
+			t.Fatalf("round-trip decode failed: %v", err)
+		}
+		if !bytes.Equal(decoded, rt) || end2 != len(encoded) {
+			t.Fatalf("round-trip mismatch")
 		}
 	})
 }

@@ -26,6 +26,9 @@ func ReadUvarint(buf []byte) (uint64, int, error) {
 			return 0, 0, errVarintTooLong
 		}
 		if b < 0x80 {
+			if i == 9 && b > 1 {
+				return 0, 0, errVarintTooLong
+			}
 			x |= uint64(b) << s
 			return x, i + 1, nil
 		}

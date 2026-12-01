@@ -1,12 +1,12 @@
 package cbor
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"math"
-	"sort"
-	"unicode/utf8"
+	"slices"
 	"unsafe"
 )
 
@@ -22,8 +22,39 @@ func CheckTrailingData(pos, dataLen int) error {
 // Marshal encodes a Go value to DAG-CBOR bytes.
 // Supported types: nil, bool, int64, int, float64, string, []byte, CID, []any, map[string]any.
 func Marshal(v any) ([]byte, error) {
-	buf := make([]byte, 0, 64)
+	buf := make([]byte, 0, estimateCBORSize(v))
 	return appendValue(buf, v)
+}
+
+// estimateCBORSize computes a tight size estimate for v so Marshal can allocate
+// its output buffer once in the common case.
+func estimateCBORSize(v any) int {
+	switch val := v.(type) {
+	case nil, bool:
+		return 1
+	case int64, int, float64:
+		return 9
+	case string:
+		return 3 + len(val)
+	case []byte:
+		return 3 + len(val)
+	case CID:
+		return 41
+	case []any:
+		n := 3
+		for _, item := range val {
+			n += estimateCBORSize(item)
+		}
+		return n
+	case map[string]any:
+		n := 3
+		for k, item := range val {
+			n += 2 + len(k) + estimateCBORSize(item)
+		}
+		return n
+	default:
+		return 64
+	}
 }
 
 // appendValue encodes an arbitrary Go value as DAG-CBOR using buffer appending.
@@ -50,6 +81,9 @@ func appendValue(buf []byte, v any) ([]byte, error) {
 	case []byte:
 		return AppendBytes(buf, val), nil
 	case CID:
+		if !val.Defined() {
+			return nil, errors.New("cbor: cannot encode undefined CID")
+		}
 		return AppendCIDLink(buf, &val), nil
 	case []any:
 		buf = AppendArrayHeader(buf, uint64(len(val)))
@@ -70,14 +104,44 @@ func appendValue(buf []byte, v any) ([]byte, error) {
 
 // appendSortedMap encodes a map with keys sorted by DAG-CBOR order.
 func appendSortedMap(buf []byte, m map[string]any) ([]byte, error) {
-	keys := make([]string, 0, len(m))
+	n := len(m)
+	if n == 0 {
+		return AppendMapHeader(buf, 0), nil
+	}
+	if n == 1 {
+		buf = AppendMapHeader(buf, 1)
+		for k, v := range m {
+			buf = AppendText(buf, k)
+			return appendValue(buf, v)
+		}
+	}
+
+	var stackKeys [16]string
+	var keys []string
+	if n <= len(stackKeys) {
+		keys = stackKeys[:0]
+	} else {
+		keys = make([]string, 0, n)
+	}
 	for k := range m {
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		return compareCBORKeys(keys[i], keys[j]) < 0
-	})
-	buf = AppendMapHeader(buf, uint64(len(keys)))
+	if n <= 16 {
+		// Insertion sort is zero-allocation and faster than pdqsort for small maps.
+		for i := 1; i < len(keys); i++ {
+			cur := keys[i]
+			j := i - 1
+			for j >= 0 && compareCBORKeys(keys[j], cur) > 0 {
+				keys[j+1] = keys[j]
+				j--
+			}
+			keys[j+1] = cur
+		}
+	} else {
+		slices.SortFunc(keys, compareCBORKeys)
+	}
+
+	buf = AppendMapHeader(buf, uint64(n))
 	for _, k := range keys {
 		buf = AppendText(buf, k)
 		var err error
@@ -177,10 +241,10 @@ func unmarshalValue(data []byte, pos int, depth int, nocopy bool) (any, int, err
 		if val > MaxSize {
 			return nil, 0, fmt.Errorf("cbor: byte string length %d exceeds max size %d", val, MaxSize)
 		}
-		end := newPos + int(val)
-		if end > len(data) {
+		if val > uint64(len(data)-newPos) {
 			return nil, 0, errors.New("cbor: byte string truncated")
 		}
+		end := newPos + int(val)
 		if nocopy {
 			// Alias data directly. The caller must not write through this slice
 			// (UnmarshalNoCopy contract).
@@ -194,12 +258,12 @@ func unmarshalValue(data []byte, pos int, depth int, nocopy bool) (any, int, err
 		if val > MaxSize {
 			return nil, 0, fmt.Errorf("cbor: text string length %d exceeds max size %d", val, MaxSize)
 		}
-		end := newPos + int(val)
-		if end > len(data) {
+		if val > uint64(len(data)-newPos) {
 			return nil, 0, errors.New("cbor: text string truncated")
 		}
+		end := newPos + int(val)
 		b := data[newPos:end]
-		if !utf8.Valid(b) {
+		if !isValidUTF8(b) {
 			return nil, 0, errors.New("cbor: text string contains invalid UTF-8")
 		}
 		return aliasString(b, nocopy), end, nil
@@ -229,9 +293,9 @@ func unmarshalValue(data []byte, pos int, depth int, nocopy bool) (any, int, err
 			return nil, 0, fmt.Errorf("cbor: map length %d exceeds max size %d", val, MaxSize)
 		}
 		// Each entry is at least a 1-byte key header plus a 1-byte value, so a
-		// declared count exceeding the remaining input is truncated. Reject
+		// declared count exceeding half the remaining input is truncated. Reject
 		// before the make(map, count) hint allocates buckets.
-		if val > uint64(len(data)-newPos) {
+		if val > uint64(len(data)-newPos)/2 {
 			return nil, 0, errors.New("cbor: map length exceeds remaining input")
 		}
 		return unmarshalMap(data, newPos, val, depth, nocopy)
@@ -256,22 +320,37 @@ func unmarshalMap(data []byte, pos int, count uint64, depth int, nocopy bool) (m
 	m := make(map[string]any, count)
 	var prevKey string
 	for i := range count {
-		major, val, newPos, err := ReadHeader(data, pos)
-		if err != nil {
-			return nil, 0, err
+		var keyBytes []byte
+		var end int
+		if pos < len(data) && data[pos] >= 0x60 && data[pos] <= 0x77 {
+			n := int(data[pos] - 0x60)
+			if uint64(n) > MaxSize {
+				return nil, 0, fmt.Errorf("cbor: map key length %d exceeds max size %d", n, MaxSize)
+			}
+			newPos := pos + 1
+			if len(data)-newPos < n {
+				return nil, 0, errors.New("cbor: map key truncated")
+			}
+			end = newPos + n
+			keyBytes = data[newPos:end]
+		} else {
+			major, val, newPos, err := ReadHeader(data, pos)
+			if err != nil {
+				return nil, 0, err
+			}
+			if major != 3 {
+				return nil, 0, fmt.Errorf("cbor: map key must be text string, got major type %d", major)
+			}
+			if val > MaxSize {
+				return nil, 0, fmt.Errorf("cbor: map key length %d exceeds max size %d", val, MaxSize)
+			}
+			if val > uint64(len(data)-newPos) {
+				return nil, 0, errors.New("cbor: map key truncated")
+			}
+			end = newPos + int(val)
+			keyBytes = data[newPos:end]
 		}
-		if major != 3 {
-			return nil, 0, fmt.Errorf("cbor: map key must be text string, got major type %d", major)
-		}
-		if val > MaxSize {
-			return nil, 0, fmt.Errorf("cbor: map key length %d exceeds max size %d", val, MaxSize)
-		}
-		end := newPos + int(val)
-		if end > len(data) {
-			return nil, 0, errors.New("cbor: map key truncated")
-		}
-		keyBytes := data[newPos:end]
-		if !utf8.Valid(keyBytes) {
+		if !isValidUTF8(keyBytes) {
 			return nil, 0, errors.New("cbor: map key contains invalid UTF-8")
 		}
 		// In nocopy mode the key aliases data (Go stores a string's header, not a
@@ -292,6 +371,7 @@ func unmarshalMap(data []byte, pos int, count uint64, depth int, nocopy bool) (m
 		prevKey = key
 
 		var v any
+		var err error
 		v, pos, err = unmarshalValue(data, end, depth, nocopy)
 		if err != nil {
 			return nil, 0, err
@@ -303,6 +383,16 @@ func unmarshalMap(data []byte, pos int, count uint64, depth int, nocopy bool) (m
 
 // unmarshalCIDLink decodes a CID link (tag 42 already consumed).
 func unmarshalCIDLink(data []byte, pos int) (CID, int, error) {
+	// Fast path: 0x58 0x25 (bytes(37)) + 0x00 + 0x01 + codec + 0x12 + 0x20 + 32-byte hash = 39 bytes.
+	if len(data)-pos >= 39 && data[pos] == 0x58 && data[pos+1] == 0x25 && data[pos+2] == 0x00 {
+		hdr := binary.BigEndian.Uint32(data[pos+3:])
+		if hdr == 0x01711220 || hdr == 0x01551220 {
+			var c CID
+			c.codec = byte(hdr >> 16)
+			copy(c.hash[:], data[pos+7:pos+39])
+			return c, pos + 39, nil
+		}
+	}
 	major, val, newPos, err := ReadHeader(data, pos)
 	if err != nil {
 		return CID{}, 0, err
@@ -313,10 +403,10 @@ func unmarshalCIDLink(data []byte, pos int) (CID, int, error) {
 	if val > MaxSize {
 		return CID{}, 0, fmt.Errorf("cbor: CID byte string length %d exceeds max size %d", val, MaxSize)
 	}
-	end := newPos + int(val)
-	if end > len(data) {
+	if val > uint64(len(data)-newPos) {
 		return CID{}, 0, errors.New("cbor: CID link data truncated")
 	}
+	end := newPos + int(val)
 	payload := data[newPos:end]
 	if len(payload) == 0 {
 		return CID{}, 0, errors.New("cbor: tag 42 payload is empty")

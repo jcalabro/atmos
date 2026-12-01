@@ -2,17 +2,41 @@ package cbor
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"math"
 	"unicode/utf8"
 	"unsafe"
 )
 
+// isValidUTF8 checks UTF-8 validity with a fast ASCII path. In ATProto/DAG-CBOR,
+// the vast majority of map keys and string values are pure ASCII. Checking 8 bytes
+// at a time via SWAR (and branchlessly OR-ing short tails) avoids utf8.Valid call
+// overhead and byte-by-byte branching on the common ASCII path.
+func isValidUTF8(b []byte) bool {
+	n := len(b)
+	i := 0
+	for i+8 <= n {
+		if binary.LittleEndian.Uint64(b[i:])&0x8080808080808080 != 0 {
+			return utf8.Valid(b[i:])
+		}
+		i += 8
+	}
+	var hi byte
+	for ; i < n; i++ {
+		hi |= b[i]
+	}
+	if hi >= 0x80 {
+		return utf8.Valid(b)
+	}
+	return true
+}
+
 // ReadHeader reads a CBOR item header at position pos, returning the major type,
 // the argument value, and the new position. Validates minimal encoding.
 // The fast path (info < 24, non-major-7) is inlinable.
 func ReadHeader(data []byte, pos int) (major byte, val uint64, newPos int, err error) {
-	if pos >= len(data) {
+	if uint(pos) >= uint(len(data)) {
 		return 0, 0, 0, errUnexpectedEnd
 	}
 	b := data[pos]
@@ -25,13 +49,14 @@ func ReadHeader(data []byte, pos int) (major byte, val uint64, newPos int, err e
 func readHeaderSlow(data []byte, pos int, b byte) (major byte, val uint64, newPos int, err error) {
 	major = b >> 5
 	info := b & 0x1f
+	rem := len(data) - pos
 
 	if major == 7 { // simple/float
 		switch {
 		case info < 24:
 			return major, uint64(info), pos + 1, nil
 		case info == 24:
-			if pos+1 >= len(data) {
+			if rem < 2 {
 				return 0, 0, 0, errTruncated
 			}
 			return major, uint64(data[pos+1]), pos + 2, nil
@@ -40,14 +65,10 @@ func readHeaderSlow(data []byte, pos int, b byte) (major byte, val uint64, newPo
 		case info == 26:
 			return 0, 0, 0, fmt.Errorf("cbor: float32 not allowed in DAG-CBOR")
 		case info == 27:
-			if pos+8 >= len(data) {
+			if rem < 9 {
 				return 0, 0, 0, errTruncated
 			}
-			v := uint64(data[pos+1])<<56 | uint64(data[pos+2])<<48 |
-				uint64(data[pos+3])<<40 | uint64(data[pos+4])<<32 |
-				uint64(data[pos+5])<<24 | uint64(data[pos+6])<<16 |
-				uint64(data[pos+7])<<8 | uint64(data[pos+8])
-			return major, v, pos + 9, nil
+			return major, binary.BigEndian.Uint64(data[pos+1:]), pos + 9, nil
 		case info == 31:
 			return 0, 0, 0, fmt.Errorf("cbor: break stop code not allowed in DAG-CBOR")
 		default:
@@ -58,7 +79,7 @@ func readHeaderSlow(data []byte, pos int, b byte) (major byte, val uint64, newPo
 	// For all other major types, validate minimal encoding (DAG-CBOR requirement).
 	switch info {
 	case 24:
-		if pos+1 >= len(data) {
+		if rem < 2 {
 			return 0, 0, 0, errTruncated
 		}
 		v := uint64(data[pos+1])
@@ -67,32 +88,28 @@ func readHeaderSlow(data []byte, pos int, b byte) (major byte, val uint64, newPo
 		}
 		return major, v, pos + 2, nil
 	case 25:
-		if pos+2 >= len(data) {
+		if rem < 3 {
 			return 0, 0, 0, errTruncated
 		}
-		v := uint64(data[pos+1])<<8 | uint64(data[pos+2])
+		v := uint64(binary.BigEndian.Uint16(data[pos+1:]))
 		if v <= 0xFF {
 			return 0, 0, 0, errNonMinimal
 		}
 		return major, v, pos + 3, nil
 	case 26:
-		if pos+4 >= len(data) {
+		if rem < 5 {
 			return 0, 0, 0, errTruncated
 		}
-		v := uint64(data[pos+1])<<24 | uint64(data[pos+2])<<16 |
-			uint64(data[pos+3])<<8 | uint64(data[pos+4])
+		v := uint64(binary.BigEndian.Uint32(data[pos+1:]))
 		if v <= 0xFFFF {
 			return 0, 0, 0, errNonMinimal
 		}
 		return major, v, pos + 5, nil
 	case 27:
-		if pos+8 >= len(data) {
+		if rem < 9 {
 			return 0, 0, 0, errTruncated
 		}
-		v := uint64(data[pos+1])<<56 | uint64(data[pos+2])<<48 |
-			uint64(data[pos+3])<<40 | uint64(data[pos+4])<<32 |
-			uint64(data[pos+5])<<24 | uint64(data[pos+6])<<16 |
-			uint64(data[pos+7])<<8 | uint64(data[pos+8])
+		v := binary.BigEndian.Uint64(data[pos+1:])
 		if v <= 0xFFFFFFFF {
 			return 0, 0, 0, errNonMinimal
 		}
@@ -113,7 +130,7 @@ var (
 // ReadMapHeader reads a CBOR map header at position pos, returns count and new position.
 // The fast path for maps with 0-23 entries (single-byte header) is inlinable.
 func ReadMapHeader(data []byte, pos int) (uint64, int, error) {
-	if pos < len(data) {
+	if uint(pos) < uint(len(data)) {
 		b := data[pos]
 		if b >= 0xa0 && b <= 0xb7 { // major 5, additional 0-23
 			return uint64(b - 0xa0), pos + 1, nil
@@ -136,7 +153,7 @@ func readMapHeaderSlow(data []byte, pos int) (uint64, int, error) {
 // ReadArrayHeader reads a CBOR array header at position pos.
 // The fast path for arrays with 0-23 elements (single-byte header) is inlinable.
 func ReadArrayHeader(data []byte, pos int) (uint64, int, error) {
-	if pos < len(data) {
+	if uint(pos) < uint(len(data)) {
 		b := data[pos]
 		if b >= 0x80 && b <= 0x97 { // major 4, additional 0-23
 			return uint64(b - 0x80), pos + 1, nil
@@ -175,19 +192,18 @@ func CheckArrayLen(arrLen uint64, data []byte, pos int) error {
 // The fast path for text strings with length 1-23 (single-byte header) avoids
 // the ReadHeader call, which is the dominant cost for short string reads.
 func ReadText(data []byte, pos int) (string, int, error) {
-	if pos < len(data) {
+	if uint(pos) < uint(len(data)) {
 		b := data[pos]
 		if b >= 0x61 && b <= 0x77 { // major 3, length 1-23
 			n := int(b - 0x60)
-			end := pos + 1 + n
-			if end > len(data) {
+			if len(data)-pos-1 < n {
 				return "", 0, fmt.Errorf("cbor: text data truncated")
 			}
-			s := unsafe.String(&data[pos+1], n)
-			if !utf8.ValidString(s) {
+			end := pos + 1 + n
+			if !isValidUTF8(data[pos+1 : end]) {
 				return "", 0, fmt.Errorf("cbor: text string contains invalid UTF-8")
 			}
-			return s, end, nil
+			return unsafe.String(&data[pos+1], n), end, nil
 		}
 		if b == 0x60 { // empty text string
 			return "", pos + 1, nil
@@ -215,27 +231,26 @@ func readTextSlow(data []byte, pos int) (string, int, error) {
 	if n == 0 {
 		return "", end, nil
 	}
-	s := unsafe.String(&data[newPos], n)
-	if !utf8.ValidString(s) {
+	if !isValidUTF8(data[newPos:end]) {
 		return "", 0, fmt.Errorf("cbor: text string contains invalid UTF-8")
 	}
-	return s, end, nil
+	return unsafe.String(&data[newPos], n), end, nil
 }
 
 // ReadTextKey reads a CBOR text string header at position pos, returning the
 // key's byte range and new position WITHOUT creating a string. UTF-8 is still
 // validated because both known and unknown map keys must be valid DAG-CBOR.
 func ReadTextKey(data []byte, pos int) (keyStart, keyEnd, newPos int, err error) {
-	if pos < len(data) {
+	if uint(pos) < uint(len(data)) {
 		b := data[pos]
 		if b >= 0x60 && b <= 0x77 { // major 3, length 0-23
 			n := int(b - 0x60)
 			start := pos + 1
-			end := start + n
-			if end > len(data) {
+			if len(data)-start < n {
 				return 0, 0, 0, fmt.Errorf("cbor: text data truncated")
 			}
-			if !utf8.Valid(data[start:end]) {
+			end := start + n
+			if !isValidUTF8(data[start:end]) {
 				return 0, 0, 0, fmt.Errorf("cbor: text key contains invalid UTF-8")
 			}
 			return start, end, end, nil
@@ -259,7 +274,7 @@ func readTextKeySlow(data []byte, pos int) (keyStart, keyEnd, newPos int, err er
 		return 0, 0, 0, fmt.Errorf("cbor: text data truncated")
 	}
 	end := hdrEnd + int(val)
-	if !utf8.Valid(data[hdrEnd:end]) {
+	if !isValidUTF8(data[hdrEnd:end]) {
 		return 0, 0, 0, fmt.Errorf("cbor: text key contains invalid UTF-8")
 	}
 	return hdrEnd, end, end, nil
@@ -330,6 +345,12 @@ func ReadBytesNoCopy(data []byte, pos int) ([]byte, int, error) {
 
 // ReadUint reads a CBOR unsigned integer at position pos.
 func ReadUint(data []byte, pos int) (uint64, int, error) {
+	if uint(pos) < uint(len(data)) {
+		b := data[pos]
+		if b < 24 {
+			return uint64(b), pos + 1, nil
+		}
+	}
 	major, val, newPos, err := ReadHeader(data, pos)
 	if err != nil {
 		return 0, 0, err
@@ -342,6 +363,15 @@ func ReadUint(data []byte, pos int) (uint64, int, error) {
 
 // ReadInt reads a CBOR integer (signed) at position pos.
 func ReadInt(data []byte, pos int) (int64, int, error) {
+	if uint(pos) < uint(len(data)) {
+		b := data[pos]
+		if b < 24 {
+			return int64(b), pos + 1, nil
+		}
+		if b >= 0x20 && b <= 0x37 {
+			return -1 - int64(b-0x20), pos + 1, nil
+		}
+	}
 	major, val, newPos, err := ReadHeader(data, pos)
 	if err != nil {
 		return 0, 0, err
@@ -364,7 +394,7 @@ func ReadInt(data []byte, pos int) (int64, int, error) {
 
 // ReadBool reads a CBOR boolean at position pos.
 func ReadBool(data []byte, pos int) (bool, int, error) {
-	if pos >= len(data) {
+	if uint(pos) >= uint(len(data)) {
 		return false, 0, fmt.Errorf("cbor: unexpected end of data")
 	}
 	switch data[pos] {
@@ -381,19 +411,16 @@ func ReadBool(data []byte, pos int) (bool, int, error) {
 // Only accepts float64 (additional info 27, 0xfb prefix). Rejects NaN and Infinity
 // per DAG-CBOR rules.
 func ReadFloat64(data []byte, pos int) (float64, int, error) {
-	if pos >= len(data) {
+	if uint(pos) >= uint(len(data)) {
 		return 0, 0, fmt.Errorf("cbor: unexpected end of data")
 	}
 	if data[pos] != 0xfb { // major 7, additional info 27 (float64)
 		return 0, 0, fmt.Errorf("cbor: expected float64 (0xfb), got 0x%02x", data[pos])
 	}
-	if pos+8 >= len(data) {
+	if len(data)-pos < 9 {
 		return 0, 0, fmt.Errorf("cbor: truncated float64")
 	}
-	bits := uint64(data[pos+1])<<56 | uint64(data[pos+2])<<48 |
-		uint64(data[pos+3])<<40 | uint64(data[pos+4])<<32 |
-		uint64(data[pos+5])<<24 | uint64(data[pos+6])<<16 |
-		uint64(data[pos+7])<<8 | uint64(data[pos+8])
+	bits := binary.BigEndian.Uint64(data[pos+1:])
 	f := math.Float64frombits(bits)
 	if math.IsNaN(f) {
 		return 0, 0, fmt.Errorf("cbor: NaN not allowed in DAG-CBOR")
@@ -409,19 +436,17 @@ func ReadCIDLink(data []byte, pos int) (CID, int, error) {
 	// Fast path: standard CID link = 41 bytes total:
 	//   0xd8, 0x2a (tag 42) + 0x58, 0x25 (bytes len 37) + 0x00 (prefix)
 	//   + 0x01 (CIDv1) + codec + 0x12 (SHA-256) + 0x20 (32) + 32 hash bytes
-	end := pos + 41
-	if end <= len(data) &&
-		data[pos] == 0xd8 && data[pos+1] == 0x2a && // tag 42
-		data[pos+2] == 0x58 && data[pos+3] == 0x25 && // bytes(37)
-		data[pos+4] == 0x00 && // CID prefix
-		data[pos+5] == 0x01 && // CIDv1
-		data[pos+7] == 0x12 && data[pos+8] == 0x20 { // SHA-256, len 32
-		codec := data[pos+6]
-		if codec == 0x71 || codec == 0x55 { // dag-cbor or raw
-			var c CID
-			c.codec = codec
-			copy(c.hash[:], data[pos+9:end])
-			return c, end, nil
+	if uint(pos) < uint(len(data)) && len(data)-pos >= 41 {
+		prefix := binary.BigEndian.Uint64(data[pos:])
+		if prefix&^uint64(0xff00) == 0xd82a582500010012 && data[pos+8] == 0x20 {
+			codec := byte(prefix >> 8)
+			if codec == 0x71 || codec == 0x55 { // dag-cbor or raw
+				end := pos + 41
+				var c CID
+				c.codec = codec
+				copy(c.hash[:], data[pos+9:end])
+				return c, end, nil
+			}
 		}
 	}
 	return readCIDLinkSlow(data, pos)
@@ -429,7 +454,7 @@ func ReadCIDLink(data []byte, pos int) (CID, int, error) {
 
 func readCIDLinkSlow(data []byte, pos int) (CID, int, error) {
 	// Tag 42: 0xd8 0x2a
-	if pos+1 >= len(data) || data[pos] != 0xd8 || data[pos+1] != 0x2a {
+	if uint(pos) >= uint(len(data)) || len(data)-pos < 2 || data[pos] != 0xd8 || data[pos+1] != 0x2a {
 		return CID{}, 0, fmt.Errorf("cbor: expected tag 42 at pos %d", pos)
 	}
 	pos += 2
@@ -468,7 +493,7 @@ func readCIDLinkSlow(data []byte, pos int) (CID, int, error) {
 
 // ReadNull checks for a CBOR null at position pos and returns the new position.
 func ReadNull(data []byte, pos int) (int, error) {
-	if pos >= len(data) {
+	if uint(pos) >= uint(len(data)) {
 		return 0, fmt.Errorf("cbor: unexpected end of data")
 	}
 	if data[pos] != 0xf6 {
@@ -479,18 +504,84 @@ func ReadNull(data []byte, pos int) (int, error) {
 
 // IsNull returns true if the byte at pos is CBOR null (0xf6).
 func IsNull(data []byte, pos int) bool {
-	return pos < len(data) && data[pos] == 0xf6
+	return uint(pos) < uint(len(data)) && data[pos] == 0xf6
 }
 
 // SkipValue skips one complete CBOR value at position pos, returns new position.
-// Uses an iterative approach with a stack-allocated counter array to avoid
-// recursive function call overhead for nested containers.
+// Scalars are handled inline without allocating a container stack; nested
+// containers use an iterative stack-allocated counter array.
 func SkipValue(data []byte, pos int) (int, error) {
+	if uint(pos) >= uint(len(data)) {
+		return 0, fmt.Errorf("cbor: unexpected end of data")
+	}
+
+	// Fast path for top-level scalar values (avoids zeroing the container stack).
+	b := data[pos]
+	major := b >> 5
+	if major != 4 && major != 5 {
+		if MaxDepth < 1 || MaxDepth > 1024 {
+			return 0, fmt.Errorf("cbor: invalid MaxDepth %d", MaxDepth)
+		}
+		return skipScalar(data, pos)
+	}
+	return skipContainer(data, pos)
+}
+
+func skipScalar(data []byte, pos int) (int, error) {
+	major, val, newPos, err := ReadHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	switch major {
+	case 0:
+		if val > math.MaxInt64 {
+			return 0, fmt.Errorf("cbor: unsigned integer exceeds int64 range")
+		}
+		return newPos, nil
+	case 1:
+		if val > math.MaxInt64 {
+			return 0, fmt.Errorf("cbor: negative integer overflow")
+		}
+		return newPos, nil
+	case 2, 3:
+		if val > MaxSize {
+			return 0, fmt.Errorf("cbor: %s length %d exceeds max size %d", cborTypeName(major), val, MaxSize)
+		}
+		if val > uint64(len(data)-newPos) {
+			return 0, fmt.Errorf("cbor: %s truncated", cborTypeName(major))
+		}
+		end := newPos + int(val)
+		if major == 3 && !isValidUTF8(data[newPos:end]) {
+			return 0, fmt.Errorf("cbor: text string contains invalid UTF-8")
+		}
+		return end, nil
+	case 6:
+		if val != tagCIDLink {
+			return 0, fmt.Errorf("cbor: unsupported tag %d, only tag 42 allowed in DAG-CBOR", val)
+		}
+		_, newPos, err = ReadCIDLink(data, pos)
+		return newPos, err
+	case 7:
+		switch data[pos] & 0x1f {
+		case 20, 21, 22:
+			return newPos, nil
+		case 27:
+			_, newPos, err = ReadFloat64(data, pos)
+			return newPos, err
+		default:
+			return 0, fmt.Errorf("cbor: unsupported simple value info %d", data[pos]&0x1f)
+		}
+	default:
+		return 0, fmt.Errorf("cbor: unknown major type %d", major)
+	}
+}
+
+func skipContainer(data []byte, pos int) (int, error) {
 	type skipFrame struct {
 		remaining uint64
-		isMap     bool
 		prevStart int
 		prevEnd   int
+		isMap     bool
 	}
 
 	// MaxDepth is mutable, so validate it and use a bounded parent stack.
@@ -498,13 +589,10 @@ func SkipValue(data []byte, pos int) (int, error) {
 	if stackLen < 1 || stackLen > 1024 {
 		return 0, fmt.Errorf("cbor: invalid MaxDepth %d", MaxDepth)
 	}
-	var stack []skipFrame
-	if stackLen <= 128 {
-		var fixed [128]skipFrame
-		stack = fixed[:stackLen]
-	} else {
-		stack = make([]skipFrame, stackLen)
-	}
+	// Most real-world CBOR containers nest <= 16 levels deep; avoid zeroing a
+	// 4 KB stack array unless nesting actually exceeds 16.
+	var smallStack [16]skipFrame
+	stack := smallStack[:min(stackLen, len(smallStack))]
 	depth := 0
 	current := skipFrame{remaining: 1}
 
@@ -518,35 +606,46 @@ func SkipValue(data []byte, pos int) (int, error) {
 		}
 		current.remaining--
 
-		if pos >= len(data) {
+		if uint(pos) >= uint(len(data)) {
 			return 0, fmt.Errorf("cbor: unexpected end of data")
 		}
 
-		// ReadHeader validates minimal encoding and rejects indefinite lengths,
-		// float16/32, and unsupported simple-value encodings.
-		major, val, newPos, err := ReadHeader(data, pos)
-		if err != nil {
-			return 0, err
-		}
-
 		if current.isMap && current.remaining%2 == 1 {
-			if major != 3 {
-				return 0, fmt.Errorf("cbor: map key must be text string, got major type %d", major)
+			// Fast path for short text keys (length 0-23).
+			b := data[pos]
+			var newPos, end int
+			if b >= 0x60 && b <= 0x77 {
+				n := int(b - 0x60)
+				if uint64(n) > MaxSize {
+					return 0, fmt.Errorf("cbor: map key length %d exceeds max size %d", n, MaxSize)
+				}
+				newPos = pos + 1
+				if len(data)-newPos < n {
+					return 0, fmt.Errorf("cbor: map key truncated")
+				}
+				end = newPos + n
+			} else {
+				major, val, np, err := ReadHeader(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				if major != 3 {
+					return 0, fmt.Errorf("cbor: map key must be text string, got major type %d", major)
+				}
+				if val > MaxSize {
+					return 0, fmt.Errorf("cbor: map key length %d exceeds max size %d", val, MaxSize)
+				}
+				if val > uint64(len(data)-np) {
+					return 0, fmt.Errorf("cbor: map key truncated")
+				}
+				newPos = np
+				end = np + int(val)
 			}
-			if val > MaxSize {
-				return 0, fmt.Errorf("cbor: map key length %d exceeds max size %d", val, MaxSize)
-			}
-			if val > uint64(len(data)-newPos) {
-				return 0, fmt.Errorf("cbor: map key truncated")
-			}
-			end := newPos + int(val)
-			if !utf8.Valid(data[newPos:end]) {
+			if !isValidUTF8(data[newPos:end]) {
 				return 0, fmt.Errorf("cbor: map key contains invalid UTF-8")
 			}
 			// prevStart == 0 means "no previous key": a key payload always
 			// sits after its map header, so a real key never starts at 0.
-			// (prevEnd > prevStart would misread an empty previous key as
-			// absent, letting duplicate "" keys through.)
 			if current.prevStart != 0 {
 				if err := CheckMapKeyOrder(data, current.prevStart, current.prevEnd, newPos, end); err != nil {
 					return 0, err
@@ -555,6 +654,13 @@ func SkipValue(data []byte, pos int) (int, error) {
 			current.prevStart, current.prevEnd = newPos, end
 			pos = end
 			continue
+		}
+
+		// ReadHeader validates minimal encoding and rejects indefinite lengths,
+		// float16/32, and unsupported simple-value encodings.
+		major, val, newPos, err := ReadHeader(data, pos)
+		if err != nil {
+			return 0, err
 		}
 
 		switch major {
@@ -576,7 +682,7 @@ func SkipValue(data []byte, pos int) (int, error) {
 				return 0, fmt.Errorf("cbor: %s truncated", cborTypeName(major))
 			}
 			end := newPos + int(val)
-			if major == 3 && !utf8.Valid(data[newPos:end]) {
+			if major == 3 && !isValidUTF8(data[newPos:end]) {
 				return 0, fmt.Errorf("cbor: text string contains invalid UTF-8")
 			}
 			pos = end
@@ -587,8 +693,13 @@ func SkipValue(data []byte, pos int) (int, error) {
 			if val > uint64(len(data)-newPos) {
 				return 0, fmt.Errorf("cbor: array length exceeds remaining input")
 			}
-			if depth >= len(stack) {
+			if depth >= stackLen {
 				return 0, fmt.Errorf("cbor: exceeded max nesting depth of %d", MaxDepth)
+			}
+			if depth >= len(stack) {
+				grown := make([]skipFrame, stackLen)
+				copy(grown, stack)
+				stack = grown
 			}
 			stack[depth] = current
 			depth++
@@ -601,8 +712,13 @@ func SkipValue(data []byte, pos int) (int, error) {
 			if val > uint64(len(data)-newPos)/2 {
 				return 0, fmt.Errorf("cbor: map length exceeds remaining input")
 			}
-			if depth >= len(stack) {
+			if depth >= stackLen {
 				return 0, fmt.Errorf("cbor: exceeded max nesting depth of %d", MaxDepth)
+			}
+			if depth >= len(stack) {
+				grown := make([]skipFrame, stackLen)
+				copy(grown, stack)
+				stack = grown
 			}
 			stack[depth] = current
 			depth++

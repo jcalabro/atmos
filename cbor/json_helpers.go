@@ -3,18 +3,85 @@ package cbor
 import (
 	"encoding/base64"
 	"fmt"
+	"math"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 )
 
 // --- JSON Encoding Helpers ---
 
+// jsonSafeASCII[b] is true for ASCII bytes that need no escaping in JSON
+// (matching encoding/json HTML-safe rules: excludes <0x20, '"', '\\', '<', '>', '&').
+var jsonSafeASCII = func() [256]bool {
+	var t [256]bool
+	for b := 0x20; b < 0x80; b++ {
+		t[b] = true
+	}
+	t['"'] = false
+	t['\\'] = false
+	t['<'] = false
+	t['>'] = false
+	t['&'] = false
+	return t
+}()
+
+// jsonStringFastChar[b] is true for bytes that can appear unescaped in a JSON
+// string (everything >= 0x20 except '"' and '\\').
+var jsonStringFastChar = func() [256]bool {
+	var t [256]bool
+	for b := 0x20; b < 256; b++ {
+		t[b] = true
+	}
+	t['"'] = false
+	t['\\'] = false
+	return t
+}()
+
+// hexDecodeTable maps ASCII hex digits to 0..15, or -1 for invalid bytes.
+var hexDecodeTable = func() [256]int8 {
+	var t [256]int8
+	for i := range t {
+		t[i] = -1
+	}
+	for c := byte('0'); c <= '9'; c++ {
+		t[c] = int8(c - '0')
+	}
+	for c := byte('a'); c <= 'f'; c++ {
+		t[c] = int8(c - 'a' + 10)
+	}
+	for c := byte('A'); c <= 'F'; c++ {
+		t[c] = int8(c - 'A' + 10)
+	}
+	return t
+}()
+
+// parseHex4 parses 4 ASCII hex digits into a uint16 without allocating.
+func parseHex4(b []byte) (rune, bool) {
+	h0 := hexDecodeTable[b[0]]
+	h1 := hexDecodeTable[b[1]]
+	h2 := hexDecodeTable[b[2]]
+	h3 := hexDecodeTable[b[3]]
+	if (h0 | h1 | h2 | h3) < 0 {
+		return 0, false
+	}
+	return rune(h0)<<12 | rune(h1)<<8 | rune(h2)<<4 | rune(h3), true
+}
+
 // AppendJSONString appends a JSON-encoded string (with quotes and escaping) to buf.
 // Matches encoding/json escaping: control chars, ", \, and HTML-unsafe <, >, &.
 func AppendJSONString(buf []byte, s string) []byte {
 	buf = append(buf, '"')
+	start := 0
 	for i := 0; i < len(s); {
 		b := s[i]
+		if jsonSafeASCII[b] {
+			i++
+			continue
+		}
+		if start < i {
+			buf = append(buf, s[start:i]...)
+		}
 		switch {
 		case b == '"':
 			buf = append(buf, '\\', '"')
@@ -23,7 +90,6 @@ func AppendJSONString(buf []byte, s string) []byte {
 			buf = append(buf, '\\', '\\')
 			i++
 		case b < 0x20:
-			// Control characters.
 			switch b {
 			case '\b':
 				buf = append(buf, '\\', 'b')
@@ -40,11 +106,7 @@ func AppendJSONString(buf []byte, s string) []byte {
 			}
 			i++
 		case b == '<' || b == '>' || b == '&':
-			// HTML-safe escaping (matches encoding/json).
 			buf = append(buf, '\\', 'u', '0', '0', hexDigit(b>>4), hexDigit(b&0xf))
-			i++
-		case b < utf8.RuneSelf:
-			buf = append(buf, b)
 			i++
 		default:
 			r, size := utf8.DecodeRuneInString(s[i:])
@@ -55,6 +117,10 @@ func AppendJSONString(buf []byte, s string) []byte {
 			}
 			i += size
 		}
+		start = i
+	}
+	if start < len(s) {
+		buf = append(buf, s[start:]...)
 	}
 	buf = append(buf, '"')
 	return buf
@@ -89,9 +155,12 @@ func AppendJSONNull(buf []byte) []byte {
 // converter. A bare base64 string is NOT spec-compliant and is rejected by
 // conformant decoders.
 func AppendJSONBytes(buf []byte, data []byte) []byte {
+	encLen := base64.RawStdEncoding.EncodedLen(len(data))
+	buf = slices.Grow(buf, len(`{"$bytes":""}`)+encLen)
 	buf = append(buf, `{"$bytes":"`...)
-	encoded := base64.RawStdEncoding.EncodeToString(data)
-	buf = append(buf, encoded...)
+	start := len(buf)
+	buf = buf[:start+encLen]
+	base64.RawStdEncoding.Encode(buf[start:], data)
 	buf = append(buf, '"', '}')
 	return buf
 }
@@ -213,26 +282,36 @@ func ReadJSONString(data []byte, pos int) (string, int, error) {
 
 	// Fast path: no escapes.
 	start := pos
-	for pos < len(data) {
-		if data[pos] == '\\' {
-			goto slow
-		}
-		if data[pos] == '"' {
-			return string(data[start:pos]), pos + 1, nil
-		}
+	for pos < len(data) && jsonStringFastChar[data[pos]] {
 		pos++
 	}
+	if pos < len(data) {
+		switch data[pos] {
+		case '"':
+			return string(data[start:pos]), pos + 1, nil
+		case '\\':
+			return readJSONStringSlow(data, start, pos)
+		default:
+			return "", 0, fmt.Errorf("json: unescaped control character 0x%02x in string", data[pos])
+		}
+	}
 	return "", 0, fmt.Errorf("json: unterminated string")
+}
 
-slow:
-	// Slow path: has escapes.
-	var buf []byte
-	buf = append(buf, data[start:pos]...)
+func readJSONStringSlow(data []byte, start, pos int) (string, int, error) {
+	// Slow path: has escapes. Kept in a separate function so the 128-byte
+	// stack buffer is not zeroed on the fast (no-escape) path.
+	var stackBuf [128]byte
+	buf := append(stackBuf[:0], data[start:pos]...)
 	for pos < len(data) {
-		if data[pos] == '"' {
+		c := data[pos]
+		if c == '"' {
 			return string(buf), pos + 1, nil
 		}
-		if data[pos] == '\\' {
+		if c < 0x20 {
+			return "", 0, fmt.Errorf("json: unescaped control character 0x%02x in string", c)
+		}
+		if c == '\\' {
 			pos++
 			if pos >= len(data) {
 				return "", 0, fmt.Errorf("json: unterminated escape")
@@ -254,34 +333,28 @@ slow:
 				if pos+4 >= len(data) {
 					return "", 0, fmt.Errorf("json: truncated \\u escape")
 				}
-				r, err := strconv.ParseUint(string(data[pos+1:pos+5]), 16, 32)
-				if err != nil {
-					return "", 0, fmt.Errorf("json: invalid \\u escape: %w", err)
+				codepoint, ok := parseHex4(data[pos+1 : pos+5])
+				if !ok {
+					return "", 0, fmt.Errorf("json: invalid \\u escape")
 				}
 				pos += 4
 				// Handle surrogate pairs.
-				codepoint := rune(r)
 				if codepoint >= 0xD800 && codepoint <= 0xDBFF {
-					if pos+2 < len(data) && data[pos+1] == '\\' && data[pos+2] == 'u' {
-						if pos+6 < len(data) {
-							r2, err := strconv.ParseUint(string(data[pos+3:pos+7]), 16, 32)
-							if err == nil && rune(r2) >= 0xDC00 && rune(r2) <= 0xDFFF {
-								codepoint = 0x10000 + (codepoint-0xD800)*0x400 + (rune(r2) - 0xDC00)
-								pos += 6
-							}
+					if pos+6 < len(data) && data[pos+1] == '\\' && data[pos+2] == 'u' {
+						if r2, ok2 := parseHex4(data[pos+3 : pos+7]); ok2 && r2 >= 0xDC00 && r2 <= 0xDFFF {
+							codepoint = 0x10000 + (codepoint-0xD800)*0x400 + (r2 - 0xDC00)
+							pos += 6
 						}
 					}
 				}
-				var ubuf [4]byte
-				n := utf8.EncodeRune(ubuf[:], codepoint)
-				buf = append(buf, ubuf[:n]...)
+				buf = utf8.AppendRune(buf, codepoint)
 			default:
 				return "", 0, fmt.Errorf("json: invalid escape '\\%c'", data[pos])
 			}
 			pos++
 			continue
 		}
-		buf = append(buf, data[pos])
+		buf = append(buf, c)
 		pos++
 	}
 	return "", 0, fmt.Errorf("json: unterminated string")
@@ -291,20 +364,35 @@ slow:
 func ReadJSONInt(data []byte, pos int) (int64, int, error) {
 	pos = skipWS(data, pos)
 	start := pos
+	neg := false
 	if pos < len(data) && data[pos] == '-' {
+		neg = true
 		pos++
 	}
-	for pos < len(data) && data[pos] >= '0' && data[pos] <= '9' {
+	digitStart := pos
+	var acc uint64
+	limit := uint64(math.MaxInt64)
+	if neg {
+		limit = math.MaxInt64 + 1 // 1 << 63
+	}
+	for pos < len(data) {
+		d := data[pos] - '0'
+		if d > 9 {
+			break
+		}
+		if acc > (limit-uint64(d))/10 {
+			return 0, 0, fmt.Errorf("json: invalid integer at pos %d: value out of range", start)
+		}
+		acc = acc*10 + uint64(d)
 		pos++
 	}
-	if pos == start || (pos == start+1 && data[start] == '-') {
+	if pos == digitStart {
 		return 0, 0, fmt.Errorf("json: expected integer at pos %d", start)
 	}
-	n, err := strconv.ParseInt(string(data[start:pos]), 10, 64)
-	if err != nil {
-		return 0, 0, fmt.Errorf("json: invalid integer at pos %d: %w", start, err)
+	if neg {
+		return -int64(acc), pos, nil
 	}
-	return n, pos, nil
+	return int64(acc), pos, nil
 }
 
 // ReadJSONFloat reads a JSON number (including decimals) starting at pos.

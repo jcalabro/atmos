@@ -2,9 +2,10 @@ package cbor
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"math"
-	"sort"
+	"slices"
 )
 
 // CBOR major types.
@@ -156,18 +157,16 @@ func (e *Encoder) WriteMapHeader(length uint64) error {
 
 // WriteLink writes a CID link (CBOR tag 42 + byte string with 0x00 prefix).
 func (e *Encoder) WriteLink(c CID) error {
-	if err := e.writeHeader(majorTag, tagCIDLink); err != nil {
-		return err
+	if !c.Defined() {
+		return errors.New("cbor: cannot encode undefined CID")
 	}
-	cidBytes := c.Bytes()
-	if err := e.writeHeader(majorBytes, uint64(1+len(cidBytes))); err != nil {
-		return err
-	}
-	e.buf[0] = 0x00
-	if _, err := e.w.Write(e.buf[:1]); err != nil {
-		return err
-	}
-	_, err := e.w.Write(cidBytes)
+	var buf [41]byte
+	buf[0], buf[1] = 0xd8, 0x2a // tag 42
+	buf[2], buf[3] = 0x58, 0x25 // bytes(37)
+	buf[4] = 0x00               // CID multibase prefix
+	buf[5], buf[6], buf[7], buf[8] = 0x01, c.codec, 0x12, 0x20
+	copy(buf[9:], c.hash[:])
+	_, err := e.w.Write(buf[:])
 	return err
 }
 
@@ -175,9 +174,26 @@ func (e *Encoder) WriteLink(c CID) error {
 // This is required for DAG-CBOR canonical encoding.
 func (e *Encoder) WriteSortedMap(pairs []MapPair) error {
 	// Sort by CBOR-encoded key bytes.
-	sort.Slice(pairs, func(i, j int) bool {
-		return compareCBORKeys(pairs[i].Key, pairs[j].Key) < 0
-	})
+	if len(pairs) <= 16 {
+		for i := 1; i < len(pairs); i++ {
+			cur := pairs[i]
+			j := i - 1
+			for j >= 0 && compareCBORKeys(pairs[j].Key, cur.Key) > 0 {
+				pairs[j+1] = pairs[j]
+				j--
+			}
+			pairs[j+1] = cur
+		}
+	} else {
+		slices.SortFunc(pairs, func(a, b MapPair) int {
+			return compareCBORKeys(a.Key, b.Key)
+		})
+	}
+	for i := 1; i < len(pairs); i++ {
+		if pairs[i].Key == pairs[i-1].Key {
+			return fmt.Errorf("cbor: duplicate map key %q", pairs[i].Key)
+		}
+	}
 	if err := e.WriteMapHeader(uint64(len(pairs))); err != nil {
 		return err
 	}
@@ -228,7 +244,13 @@ func (e *Encoder) WriteValue(v any) error {
 		}
 		return nil
 	case map[string]any:
-		pairs := make([]MapPair, 0, len(val))
+		var stackPairs [16]MapPair
+		var pairs []MapPair
+		if len(val) <= len(stackPairs) {
+			pairs = stackPairs[:0]
+		} else {
+			pairs = make([]MapPair, 0, len(val))
+		}
 		for k, v := range val {
 			pairs = append(pairs, MapPair{Key: k, Value: v})
 		}

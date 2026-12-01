@@ -463,8 +463,25 @@ func FuzzSkipValue(f *testing.F) {
 	f.Add([]byte{0x00})
 	f.Add([]byte{0x65, 'h', 'e', 'l', 'l', 'o'})
 	f.Add(AppendMapHeader(AppendArrayHeader(nil, 0), 0))
+	f.Add([]byte{0xa2, 0x61, 'a', 0x01, 0x61, 'b', 0x82, 0xf4, 0xf6})
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_, _ = SkipValue(data, 0)
+		skipPos, skipErr := SkipValue(data, 0)
+		_, unmErr := Unmarshal(data)
+		if unmErr == nil {
+			if skipErr != nil {
+				t.Fatalf("Unmarshal accepted %x but SkipValue failed: %v", data, skipErr)
+			}
+			if skipPos != len(data) {
+				t.Fatalf("Unmarshal consumed %d bytes but SkipValue stopped at %d", len(data), skipPos)
+			}
+		} else if skipErr == nil && skipPos == len(data) {
+			// SkipValue allows a scalar at nesting depth == MaxDepth while
+			// Unmarshal counts the scalar itself as depth MaxDepth+1. Any other
+			// disagreement on a full-buffer value is a real bug.
+			if unmErr.Error() != "cbor: exceeded max nesting depth of 128" {
+				t.Fatalf("SkipValue accepted full buffer %x but Unmarshal rejected: %v", data, unmErr)
+			}
+		}
 	})
 }
 
@@ -475,6 +492,24 @@ func FuzzPeekType(f *testing.F) {
 	buf = AppendText(buf, "test")
 	f.Add(buf)
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_, _ = PeekType(data)
+		got, err := PeekType(data)
+		val, uErr := Unmarshal(data)
+		if uErr != nil {
+			return
+		}
+		m, ok := val.(map[string]any)
+		if !ok {
+			if err == nil {
+				t.Fatalf("PeekType succeeded on non-map %x", data)
+			}
+			return
+		}
+		if typVal, exists := m["$type"]; exists {
+			if typStr, ok := typVal.(string); ok {
+				if err != nil || got != typStr {
+					t.Fatalf("PeekType=(%q, %v) but Unmarshal $type=%q", got, err, typStr)
+				}
+			}
+		}
 	})
 }

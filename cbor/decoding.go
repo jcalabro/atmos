@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"unicode/utf8"
+	"unsafe"
 )
 
 // MaxSize is the maximum allocation size (in bytes or elements) allowed when
@@ -33,26 +33,59 @@ func minU64(a, b uint64) uint64 {
 // Decoder reads DAG-CBOR from an io.Reader with strict validation.
 type Decoder struct {
 	r     io.Reader
+	br    io.ByteReader // cached if r implements io.ByteReader
 	buf   [9]byte
 	depth int
 }
 
 // NewDecoder creates a new DAG-CBOR decoder.
 func NewDecoder(r io.Reader) *Decoder {
-	return &Decoder{r: r}
+	br, _ := r.(io.ByteReader)
+	return &Decoder{r: r, br: br}
 }
 
 // readByte reads a single byte.
 func (d *Decoder) readByte() (byte, error) {
+	if d.br != nil {
+		return d.br.ReadByte()
+	}
 	_, err := io.ReadFull(d.r, d.buf[:1])
 	return d.buf[0], err
 }
 
-// readN reads exactly n bytes.
+// readNChunkCap bounds the initial allocation for a single streaming readN
+// call before payload bytes arrive, preventing a tiny truncated header from
+// forcing a MaxSize allocation up front.
+const readNChunkCap = 4096
+
+// readN reads exactly n bytes without pre-allocating more than readNChunkCap
+// before payload bytes actually arrive.
 func (d *Decoder) readN(n int) ([]byte, error) {
-	buf := make([]byte, n)
-	_, err := io.ReadFull(d.r, buf)
-	return buf, err
+	if n <= readNChunkCap {
+		buf := make([]byte, n)
+		_, err := io.ReadFull(d.r, buf)
+		return buf, err
+	}
+	buf := make([]byte, 0, readNChunkCap)
+	remaining := n
+	for remaining > 0 {
+		want := min(remaining, max(cap(buf)-len(buf), readNChunkCap))
+		if len(buf)+want > cap(buf) {
+			newCap := min(n, max(cap(buf)*2, len(buf)+want))
+			grown := make([]byte, len(buf), newCap)
+			copy(grown, buf)
+			buf = grown
+		}
+		start := len(buf)
+		buf = buf[:start+want]
+		got, err := io.ReadFull(d.r, buf[start:])
+		buf = buf[:start+got]
+		remaining -= got
+		if err != nil {
+			return buf, err
+		}
+	}
+	return buf, nil
 }
 
 // readHeader reads a CBOR item header and returns the major type, additional info, and argument.
@@ -185,14 +218,18 @@ func (d *Decoder) ReadValue() (any, error) {
 		if arg > uint64(math.MaxInt) {
 			return nil, errors.New("cbor: text string length exceeds platform int size")
 		}
+		if arg == 0 {
+			return "", nil
+		}
 		b, err := d.readN(int(arg))
 		if err != nil {
 			return nil, err
 		}
-		if !utf8.Valid(b) {
+		if !isValidUTF8(b) {
 			return nil, errors.New("cbor: text string contains invalid UTF-8")
 		}
-		return string(b), nil
+		// b is freshly allocated by readN and never aliased elsewhere.
+		return unsafe.String(&b[0], len(b)), nil
 
 	case majorArray:
 		if arg > MaxSize {
@@ -252,14 +289,18 @@ func (d *Decoder) readMap(count uint64) (map[string]any, error) {
 		if arg > uint64(math.MaxInt) {
 			return nil, errors.New("cbor: map key length exceeds platform int size")
 		}
-		keyBytes, err := d.readN(int(arg))
-		if err != nil {
-			return nil, err
+		var key string
+		if arg > 0 {
+			keyBytes, err := d.readN(int(arg))
+			if err != nil {
+				return nil, err
+			}
+			if !isValidUTF8(keyBytes) {
+				return nil, errors.New("cbor: map key contains invalid UTF-8")
+			}
+			// keyBytes is freshly allocated by readN and never aliased elsewhere.
+			key = unsafe.String(&keyBytes[0], len(keyBytes))
 		}
-		if !utf8.Valid(keyBytes) {
-			return nil, errors.New("cbor: map key contains invalid UTF-8")
-		}
-		key := string(keyBytes)
 
 		if i > 0 {
 			cmp := compareCBORKeys(prevKey, key)

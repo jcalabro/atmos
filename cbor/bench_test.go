@@ -1,6 +1,9 @@
 package cbor
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
 var benchRecord = map[string]any{
 	"$type":     "app.bsky.feed.post",
@@ -83,11 +86,12 @@ func marshalPostAppend() []byte {
 
 	buf = append(buf, benchKey_reply...)
 	// Inline nested struct: reply with root + parent, each with uri + cid.
+	// DAG-CBOR key order: root(4) before parent(6).
 	buf = AppendMapHeader(buf, 2)
-	buf = append(buf, benchKey_parent...)
-	buf = marshalStrongRef(buf, "at://did:plc:abc123/app.bsky.feed.post/tid2", "bafyreib2rxk3rybkornupal")
 	buf = append(buf, benchKey_root...)
 	buf = marshalStrongRef(buf, "at://did:plc:abc123/app.bsky.feed.post/tid1", "bafyreib2rxk3rybkornupal")
+	buf = append(buf, benchKey_parent...)
+	buf = marshalStrongRef(buf, "at://did:plc:abc123/app.bsky.feed.post/tid2", "bafyreib2rxk3rybkornupal")
 
 	buf = append(buf, benchKey_createdAt...)
 	buf = AppendText(buf, "2024-01-15T12:00:00.000Z")
@@ -236,6 +240,9 @@ func BenchmarkReadCIDLink(b *testing.B) {
 
 func BenchmarkSkipValue(b *testing.B) {
 	data := marshalPostAppend()
+	if _, err := SkipValue(data, 0); err != nil {
+		b.Fatal(err)
+	}
 	for b.Loop() {
 		_, _ = SkipValue(data, 0)
 	}
@@ -245,5 +252,64 @@ func BenchmarkPeekType(b *testing.B) {
 	data := marshalPostAppend()
 	for b.Loop() {
 		_, _ = PeekType(data)
+	}
+}
+
+func BenchmarkParseCIDBytes(b *testing.B) {
+	raw := ComputeCID(CodecDagCBOR, []byte("benchmark data")).Bytes()
+	for b.Loop() {
+		_, _ = ParseCIDBytes(raw)
+	}
+}
+
+func BenchmarkParseCIDPrefix_Raw(b *testing.B) {
+	raw := ComputeCID(CodecRaw, []byte("benchmark data")).Bytes()
+	for b.Loop() {
+		_, _, _ = ParseCIDPrefix(raw)
+	}
+}
+
+func BenchmarkParseCIDString(b *testing.B) {
+	s := ComputeCID(CodecDagCBOR, []byte("benchmark data")).String()
+	for b.Loop() {
+		_, _ = ParseCIDString(s)
+	}
+}
+
+func BenchmarkCIDString(b *testing.B) {
+	c := ComputeCID(CodecDagCBOR, []byte("benchmark data"))
+	for b.Loop() {
+		_ = c.String()
+	}
+}
+
+func BenchmarkReadTextKey(b *testing.B) {
+	data := AppendTextKey(nil, "createdAt")
+	for b.Loop() {
+		_, _, _, _ = ReadTextKey(data, 0)
+	}
+}
+
+func BenchmarkReadInt(b *testing.B) {
+	data := AppendInt(nil, -123456)
+	for b.Loop() {
+		_, _, _ = ReadInt(data, 0)
+	}
+}
+
+func BenchmarkEncoderWriteValue(b *testing.B) {
+	var buf bytes.Buffer
+	buf.Grow(512)
+	for b.Loop() {
+		buf.Reset()
+		_ = NewEncoder(&buf).WriteValue(benchRecord)
+	}
+}
+
+func BenchmarkAppendJSONBytes(b *testing.B) {
+	raw := []byte("0123456789abcdef0123456789abcdef")
+	buf := make([]byte, 0, 128)
+	for b.Loop() {
+		buf = AppendJSONBytes(buf[:0], raw)
 	}
 }

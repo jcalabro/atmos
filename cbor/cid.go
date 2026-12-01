@@ -3,6 +3,7 @@ package cbor
 import (
 	"crypto/sha256"
 	"encoding/base32"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"unsafe"
@@ -16,6 +17,100 @@ const (
 )
 
 var base32Lower = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+
+// base32LowerDec maps ASCII byte -> 5-bit value (0..31), or -1 for invalid.
+var base32LowerDec = func() [256]int8 {
+	var t [256]int8
+	for i := range t {
+		t[i] = -1
+	}
+	const alpha = "abcdefghijklmnopqrstuvwxyz234567"
+	for i := range len(alpha) {
+		t[alpha[i]] = int8(i)
+	}
+	return t
+}()
+
+// decodeBase32LowerStrict decodes unpadded RFC 4648 base32lower strictly:
+// rejects any character outside [a-z2-7] (including \r and \n), rejects
+// invalid unpadded lengths, and rejects non-zero trailing padding bits.
+func decodeBase32LowerStrict(dst []byte, src string) (int, error) {
+	n := len(src)
+	rem := n & 7
+	if rem == 1 || rem == 3 || rem == 6 {
+		return 0, errors.New("invalid base32 length")
+	}
+
+	di := 0
+	si := 0
+	for si+8 <= n {
+		v0 := base32LowerDec[src[si]]
+		v1 := base32LowerDec[src[si+1]]
+		v2 := base32LowerDec[src[si+2]]
+		v3 := base32LowerDec[src[si+3]]
+		v4 := base32LowerDec[src[si+4]]
+		v5 := base32LowerDec[src[si+5]]
+		v6 := base32LowerDec[src[si+6]]
+		v7 := base32LowerDec[src[si+7]]
+		if (v0 | v1 | v2 | v3 | v4 | v5 | v6 | v7) < 0 {
+			return 0, errors.New("invalid base32 character")
+		}
+		dst[di] = byte(v0<<3) | byte(v1>>2)
+		dst[di+1] = byte(v1<<6) | byte(v2<<1) | byte(v3>>4)
+		dst[di+2] = byte(v3<<4) | byte(v4>>1)
+		dst[di+3] = byte(v4<<7) | byte(v5<<2) | byte(v6>>3)
+		dst[di+4] = byte(v6<<5) | byte(v7)
+		di += 5
+		si += 8
+	}
+
+	if rem == 0 {
+		return di, nil
+	}
+
+	var v [7]int8
+	for i := range rem {
+		c := base32LowerDec[src[si+i]]
+		if c < 0 {
+			return 0, errors.New("invalid base32 character")
+		}
+		v[i] = c
+	}
+
+	switch rem {
+	case 2:
+		if v[1]&0x03 != 0 {
+			return 0, errors.New("non-canonical base32 trailing bits")
+		}
+		dst[di] = byte(v[0]<<3) | byte(v[1]>>2)
+		di++
+	case 4:
+		if v[3]&0x0f != 0 {
+			return 0, errors.New("non-canonical base32 trailing bits")
+		}
+		dst[di] = byte(v[0]<<3) | byte(v[1]>>2)
+		dst[di+1] = byte(v[1]<<6) | byte(v[2]<<1) | byte(v[3]>>4)
+		di += 2
+	case 5:
+		if v[4]&0x01 != 0 {
+			return 0, errors.New("non-canonical base32 trailing bits")
+		}
+		dst[di] = byte(v[0]<<3) | byte(v[1]>>2)
+		dst[di+1] = byte(v[1]<<6) | byte(v[2]<<1) | byte(v[3]>>4)
+		dst[di+2] = byte(v[3]<<4) | byte(v[4]>>1)
+		di += 3
+	case 7:
+		if v[6]&0x07 != 0 {
+			return 0, errors.New("non-canonical base32 trailing bits")
+		}
+		dst[di] = byte(v[0]<<3) | byte(v[1]>>2)
+		dst[di+1] = byte(v[1]<<6) | byte(v[2]<<1) | byte(v[3]>>4)
+		dst[di+2] = byte(v[3]<<4) | byte(v[4]>>1)
+		dst[di+3] = byte(v[4]<<7) | byte(v[5]<<2) | byte(v[6]>>3)
+		di += 4
+	}
+	return di, nil
+}
 
 // CID represents a Content Identifier (CIDv1).
 // Only SHA-256 hashes with dag-cbor or raw codecs are supported.
@@ -69,6 +164,17 @@ func ComputeCID(codec uint64, data []byte) CID {
 
 // ParseCIDBytes parses a CID from raw bytes (no multibase prefix).
 func ParseCIDBytes(buf []byte) (CID, error) {
+	// Fast path: all valid CIDs in this package are 36 bytes:
+	// 0x01 (CIDv1) + codec (0x71 dag-cbor or 0x55 raw) + 0x12 (SHA-256) + 0x20 (32) + 32-byte hash.
+	if len(buf) == 36 {
+		hdr := binary.BigEndian.Uint32(buf)
+		if hdr == 0x01711220 || hdr == 0x01551220 {
+			var c CID
+			c.codec = byte(hdr >> 16)
+			copy(c.hash[:], buf[4:36])
+			return c, nil
+		}
+	}
 	if len(buf) == 0 {
 		return CID{}, errors.New("empty CID bytes")
 	}
@@ -139,11 +245,20 @@ func ParseCIDString(s string) (CID, error) {
 	if s[0] != 'b' {
 		return CID{}, fmt.Errorf("unsupported multibase prefix %q, expected 'b'", s[0])
 	}
-	raw, err := base32Lower.DecodeString(s[1:])
+	body := s[1:]
+	decodedLen := (len(body) * 5) / 8
+	var stackBuf [64]byte
+	var raw []byte
+	if decodedLen <= len(stackBuf) {
+		raw = stackBuf[:decodedLen]
+	} else {
+		raw = make([]byte, decodedLen)
+	}
+	n, err := decodeBase32LowerStrict(raw, body)
 	if err != nil {
 		return CID{}, fmt.Errorf("base32 decode: %w", err)
 	}
-	return ParseCIDBytes(raw)
+	return ParseCIDBytes(raw[:n])
 }
 
 // ParseCIDPrefix parses a CID from the front of buf and returns the CID and the
@@ -153,13 +268,16 @@ func ParseCIDPrefix(buf []byte) (CID, int, error) {
 		return CID{}, 0, errors.New("empty CID bytes")
 	}
 
-	// Fast path: CIDv1 with dag-cbor (0x71) + SHA-256 (0x12, 0x20)
-	// Prefix bytes: 0x01, 0x71, 0x12, 0x20 followed by 32 hash bytes = 36 total.
-	if len(buf) >= 36 && buf[0] == 0x01 && buf[1] == 0x71 && buf[2] == 0x12 && buf[3] == 0x20 {
-		var c CID
-		c.codec = uint8(CodecDagCBOR)
-		copy(c.hash[:], buf[4:36])
-		return c, 36, nil
+	// Fast path: CIDv1 with dag-cbor (0x71) or raw (0x55) + SHA-256 (0x12, 0x20)
+	// Prefix bytes: 0x01, codec, 0x12, 0x20 followed by 32 hash bytes = 36 total.
+	if len(buf) >= 36 {
+		hdr := binary.BigEndian.Uint32(buf)
+		if hdr == 0x01711220 || hdr == 0x01551220 {
+			var c CID
+			c.codec = byte(hdr >> 16)
+			copy(c.hash[:], buf[4:36])
+			return c, 36, nil
+		}
 	}
 
 	var n, total int

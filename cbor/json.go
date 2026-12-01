@@ -194,12 +194,20 @@ func PeekJSONType(data []byte) (string, error) {
 			return "", fmt.Errorf("json: expected '\"' at pos %d", i)
 		}
 		keyStart := i + 1
-		keyEnd, err := skipJSONString(data, i)
+		keyEnd, hasEsc, err := skipJSONStringInfo(data, i)
 		if err != nil {
 			return "", err
 		}
-		// Check if key is "$type" (fast path: no escapes in "$type").
-		isType := keyEnd-keyStart-1 == 5 && string(data[keyStart:keyEnd-1]) == "$type"
+		var isType bool
+		if !hasEsc {
+			isType = keyEnd-keyStart-1 == 5 && string(data[keyStart:keyEnd-1]) == "$type"
+		} else {
+			unescaped, _, err := ReadJSONString(data, i)
+			if err != nil {
+				return "", err
+			}
+			isType = unescaped == "$type"
+		}
 		i = skipWS(data, keyEnd)
 		if i >= len(data) || data[i] != ':' {
 			return "", fmt.Errorf("json: expected ':' at pos %d", i)
@@ -211,11 +219,18 @@ func PeekJSONType(data []byte) (string, error) {
 			if i >= len(data) || data[i] != '"' {
 				return "", fmt.Errorf("json: expected string value for $type at pos %d", i)
 			}
-			valEnd, err := skipJSONString(data, i)
+			valEnd, valHasEsc, err := skipJSONStringInfo(data, i)
 			if err != nil {
 				return "", err
 			}
-			return string(data[i+1 : valEnd-1]), nil
+			if !valHasEsc {
+				return string(data[i+1 : valEnd-1]), nil
+			}
+			val, _, err := ReadJSONString(data, i)
+			if err != nil {
+				return "", err
+			}
+			return val, nil
 		}
 		// Skip value.
 		i, err = skipJSONValue(data, i)
@@ -245,18 +260,28 @@ func skipWS(data []byte, i int) int {
 // skipJSONString skips a JSON string starting at data[i] (which must be '"')
 // and returns the position after the closing '"'.
 func skipJSONString(data []byte, i int) (int, error) {
+	end, _, err := skipJSONStringInfo(data, i)
+	return end, err
+}
+
+// skipJSONStringInfo skips a JSON string starting at data[i] (which must be '"')
+// and returns the position after the closing '"' and whether any backslash escape
+// was encountered.
+func skipJSONStringInfo(data []byte, i int) (int, bool, error) {
 	i++ // skip opening '"'
+	hasEsc := false
 	for i < len(data) {
 		if data[i] == '\\' {
+			hasEsc = true
 			i += 2 // skip escape sequence
 			continue
 		}
 		if data[i] == '"' {
-			return i + 1, nil
+			return i + 1, hasEsc, nil
 		}
 		i++
 	}
-	return 0, fmt.Errorf("json: unterminated string")
+	return 0, false, fmt.Errorf("json: unterminated string")
 }
 
 // skipJSONValue skips a JSON value starting at data[i].
@@ -272,17 +297,20 @@ func skipJSONValue(data []byte, i int) (int, error) {
 	case '[':
 		return skipJSONNested(data, i, '[', ']')
 	case 't': // true
-		if i+4 <= len(data) {
+		if i+4 <= len(data) && string(data[i:i+4]) == "true" {
 			return i + 4, nil
 		}
+		return 0, fmt.Errorf("json: invalid literal at pos %d", i)
 	case 'f': // false
-		if i+5 <= len(data) {
+		if i+5 <= len(data) && string(data[i:i+5]) == "false" {
 			return i + 5, nil
 		}
+		return 0, fmt.Errorf("json: invalid literal at pos %d", i)
 	case 'n': // null
-		if i+4 <= len(data) {
+		if i+4 <= len(data) && string(data[i:i+4]) == "null" {
 			return i + 4, nil
 		}
+		return 0, fmt.Errorf("json: invalid literal at pos %d", i)
 	default: // number
 		for i < len(data) {
 			c := data[i]
@@ -293,7 +321,6 @@ func skipJSONValue(data []byte, i int) (int, error) {
 		}
 		return i, nil
 	}
-	return 0, fmt.Errorf("json: unexpected end of input")
 }
 
 // skipJSONNested skips a nested JSON object or array, handling string escapes.
