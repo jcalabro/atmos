@@ -194,7 +194,13 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	// Check if this is a use_dpop_nonce error requiring retry.
-	if newNonce != "" && newNonce != nonce && isUseDPoPNonceError(resp) {
+	if newNonce != "" && newNonce != nonce && isUseDPoPNonceError(resp) && canRewindBody(req) {
+		retryReq, err := cloneRetryRequest(req)
+		if err != nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			return nil, err
+		}
 		// Drain and close the original response body.
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
@@ -202,10 +208,12 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		// Retry with the new nonce.
 		proof2, err := CreateDPoPProof(dpopKey, req.Method, reqURL, newNonce, accessToken)
 		if err != nil {
+			if retryReq.Body != nil {
+				_ = retryReq.Body.Close()
+			}
 			return nil, err
 		}
 
-		retryReq := req.Clone(req.Context())
 		retryReq.Header.Set("DPoP", proof2)
 
 		resp2, err := t.base().RoundTrip(retryReq)
@@ -222,9 +230,8 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 	// Reactive refresh: the resource server rejected the access token with a 401
 	// invalid_token (revoked/expired before the local staleness estimate). If the
-	// source can refresh, do so once and retry. Without this the caller would see
-	// a spurious 401 even though a valid refresh token exists.
-	if rs, ok := t.Source.(RefreshingTokenSource); ok && isInvalidTokenError(resp) {
+	// source can refresh and the request body can be rewound, do so once and retry.
+	if rs, ok := t.Source.(RefreshingTokenSource); ok && isInvalidTokenError(resp) && canRewindBody(req) {
 		newToken, newKey, err := rs.Refresh(req.Context(), accessToken)
 		if err != nil {
 			return nil, fmt.Errorf("oauth: refresh after invalid_token: %w", err)
@@ -236,6 +243,13 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return resp, nil
 		}
 
+		retryReq, err := cloneRetryRequest(req)
+		if err != nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			return nil, err
+		}
+
 		// Commit to the retry: drain and close the original 401 response.
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
@@ -243,9 +257,11 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		retryNonce := t.Nonces.Get(origin)
 		proof2, err := CreateDPoPProof(newKey, req.Method, reqURL, retryNonce, newToken)
 		if err != nil {
+			if retryReq.Body != nil {
+				_ = retryReq.Body.Close()
+			}
 			return nil, err
 		}
-		retryReq := req.Clone(req.Context())
 		retryReq.Header.Set("DPoP", proof2)
 		retryReq.Header.Set("Authorization", "DPoP "+newToken)
 
@@ -260,6 +276,24 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	return resp, nil
+}
+
+func canRewindBody(req *http.Request) bool {
+	return req.Body == nil || req.Body == http.NoBody || req.GetBody != nil
+}
+
+// cloneRetryRequest clones req and rewinds req.Body via GetBody if a body was present.
+func cloneRetryRequest(req *http.Request) (*http.Request, error) {
+	clone := req.Clone(req.Context())
+	if req.Body == nil || req.Body == http.NoBody {
+		return clone, nil
+	}
+	body, err := req.GetBody()
+	if err != nil {
+		return nil, fmt.Errorf("oauth: rewind request body for retry: %w", err)
+	}
+	clone.Body = body
+	return clone, nil
 }
 
 // isInvalidTokenError reports whether resp is a 401 with a DPoP/Bearer
