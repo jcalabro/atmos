@@ -141,13 +141,14 @@ func TestIdentityFromDocument_NoHandle(t *testing.T) {
 	assert.Equal(t, atmos.HandleInvalid, id.Handle)
 }
 
-func TestFragmentFromID(t *testing.T) {
+func TestFragmentForDocID(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "atproto", fragmentFromID("did:plc:abc#atproto"))
-	assert.Equal(t, "atproto", fragmentFromID("#atproto"))
-	assert.Equal(t, "", fragmentFromID("nofragment"))
-	assert.Equal(t, "", fragmentFromID("trailing#"))
+	assert.Equal(t, "atproto", fragmentForDocID("did:plc:abc#atproto", "did:plc:abc"))
+	assert.Equal(t, "atproto", fragmentForDocID("#atproto", "did:plc:abc"))
+	assert.Equal(t, "", fragmentForDocID("did:plc:other#atproto", "did:plc:abc"))
+	assert.Equal(t, "", fragmentForDocID("nofragment", "did:plc:abc"))
+	assert.Equal(t, "", fragmentForDocID("trailing#", "did:plc:abc"))
 }
 
 // mockResolver is a test helper that simulates network resolution.

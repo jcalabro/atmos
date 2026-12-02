@@ -2,6 +2,7 @@ package crypto
 
 import (
 	"bytes"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -60,6 +61,11 @@ func (k *P256PrivateKey) PublicKey() PublicKey {
 	return &P256PublicKey{key: &k.key.PublicKey}
 }
 
+// ECDH returns the stdlib crypto/ecdh P-256 private key for key agreement and HPKE.
+func (k *P256PrivateKey) ECDH() (*ecdh.PrivateKey, error) {
+	return k.key.ECDH()
+}
+
 // HashAndSign computes SHA-256 of content and signs with low-S normalization.
 func (k *P256PrivateKey) HashAndSign(content []byte) ([]byte, error) {
 	hash := sha256.Sum256(content)
@@ -99,6 +105,24 @@ func ParsePublicBytesP256(compressed []byte) (*P256PublicKey, error) {
 		return nil, err
 	}
 	return &P256PublicKey{key: key}, nil
+}
+
+// ParsePublicUncompressedP256 parses an uncompressed SEC1 P-256 public key
+// (65 bytes: 0x04 || X || Y).
+func ParsePublicUncompressedP256(uncompressed []byte) (*P256PublicKey, error) {
+	if len(uncompressed) != 65 || uncompressed[0] != 0x04 {
+		return nil, errors.New("crypto: P-256 uncompressed public key must be 65 bytes starting with 0x04")
+	}
+	key, err := ecdsa.ParseUncompressedPublicKey(p256Curve, uncompressed)
+	if err != nil {
+		return nil, err
+	}
+	return &P256PublicKey{key: key}, nil
+}
+
+// ECDH returns the stdlib crypto/ecdh P-256 public key for key agreement and HPKE.
+func (k *P256PublicKey) ECDH() (*ecdh.PublicKey, error) {
+	return k.key.ECDH()
 }
 
 // Bytes returns the compressed SEC1 public key (33 bytes).

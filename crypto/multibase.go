@@ -23,18 +23,27 @@ func encodeMultibase(prefix, keyBytes []byte) string {
 	return "z" + base58.Encode(buf)
 }
 
-// decodeMultibase decodes a z-prefixed base58btc multibase string.
-// Returns the 2-byte multicodec prefix and the remaining key bytes.
-func decodeMultibase(s string) (prefix []byte, keyBytes []byte, err error) {
+// decodeMultibaseRaw decodes a z-prefixed base58btc multibase string into raw bytes.
+func decodeMultibaseRaw(s string) ([]byte, error) {
 	if len(s) == 0 {
-		return nil, nil, errors.New("crypto: empty multibase string")
+		return nil, errors.New("crypto: empty multibase string")
 	}
 	if s[0] != 'z' {
-		return nil, nil, fmt.Errorf("crypto: expected 'z' multibase prefix, got %q", s[0])
+		return nil, fmt.Errorf("crypto: expected 'z' multibase prefix, got %q", s[0])
 	}
 	raw, err := base58.Decode(s[1:])
 	if err != nil {
-		return nil, nil, fmt.Errorf("crypto: base58 decode: %w", err)
+		return nil, fmt.Errorf("crypto: base58 decode: %w", err)
+	}
+	return raw, nil
+}
+
+// decodeMultibase decodes a z-prefixed base58btc multibase string.
+// Returns the 2-byte multicodec prefix and the remaining key bytes.
+func decodeMultibase(s string) (prefix []byte, keyBytes []byte, err error) {
+	raw, err := decodeMultibaseRaw(s)
+	if err != nil {
+		return nil, nil, err
 	}
 	if len(raw) < 2 {
 		return nil, nil, errors.New("crypto: multibase data too short for multicodec prefix")

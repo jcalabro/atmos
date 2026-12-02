@@ -89,3 +89,51 @@ func TestP256_PrivateKeyRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, priv2.PublicKey().HashAndVerify([]byte("cross-verify"), sig))
 }
+
+func TestP256_UncompressedECDHAndDIDKey(t *testing.T) {
+	t.Parallel()
+	alicePriv, err := GenerateP256()
+	require.NoError(t, err)
+	bobPriv, err := GenerateP256()
+	require.NoError(t, err)
+
+	alicePub, ok := alicePriv.PublicKey().(*P256PublicKey)
+	require.True(t, ok)
+	bobPub, ok := bobPriv.PublicKey().(*P256PublicKey)
+	require.True(t, ok)
+
+	parsedUncomp, err := ParsePublicUncompressedP256(alicePub.UncompressedBytes())
+	require.NoError(t, err)
+	require.True(t, alicePub.Equal(parsedUncomp))
+
+	_, err = ParsePublicUncompressedP256([]byte{0x04, 1, 2, 3})
+	require.Error(t, err)
+	badPrefix := append([]byte(nil), alicePub.UncompressedBytes()...)
+	badPrefix[0] = 0x02
+	_, err = ParsePublicUncompressedP256(badPrefix)
+	require.Error(t, err)
+
+	aECDHPriv, err := alicePriv.ECDH()
+	require.NoError(t, err)
+	aECDHPub, err := alicePub.ECDH()
+	require.NoError(t, err)
+	bECDHPriv, err := bobPriv.ECDH()
+	require.NoError(t, err)
+	bECDHPub, err := bobPub.ECDH()
+	require.NoError(t, err)
+
+	s1, err := aECDHPriv.ECDH(bECDHPub)
+	require.NoError(t, err)
+	s2, err := bECDHPriv.ECDH(aECDHPub)
+	require.NoError(t, err)
+	require.Equal(t, s1, s2)
+
+	gotP256, err := ParseP256DIDKey(alicePub.DIDKey())
+	require.NoError(t, err)
+	require.True(t, alicePub.Equal(gotP256))
+
+	k256Priv, err := GenerateK256()
+	require.NoError(t, err)
+	_, err = ParseP256DIDKey(k256Priv.PublicKey().DIDKey())
+	require.Error(t, err)
+}
