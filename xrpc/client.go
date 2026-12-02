@@ -24,6 +24,40 @@ const (
 	maxRawResponseBody = 512 << 20 // 512 MB (binary: blobs, CAR files)
 )
 
+// ErrResponseTooLarge is returned when a response body exceeds the configured limit.
+var ErrResponseTooLarge = errors.New("xrpc: response body exceeds maximum size")
+
+// RequestHook is invoked on each HTTP attempt right before sending the request.
+type RequestHook func(req *http.Request) error
+
+type ctxKeyRequestHook struct{}
+type ctxKeyResponseHeaders struct{}
+
+// WithRequestHook attaches a per-attempt hook to ctx that runs inside Client's
+// retry loop after default headers are populated.
+func WithRequestHook(ctx context.Context, hook RequestHook) context.Context {
+	return context.WithValue(ctx, ctxKeyRequestHook{}, hook)
+}
+
+// WithResponseHeaders instructs Client to copy 2xx response headers into dst.
+func WithResponseHeaders(ctx context.Context, dst *http.Header) context.Context {
+	return context.WithValue(ctx, ctxKeyResponseHeaders{}, dst)
+}
+
+func requestHookFromContext(ctx context.Context) RequestHook {
+	if h, ok := ctx.Value(ctxKeyRequestHook{}).(RequestHook); ok {
+		return h
+	}
+	return nil
+}
+
+func responseHeadersFromContext(ctx context.Context) *http.Header {
+	if dst, ok := ctx.Value(ctxKeyResponseHeaders{}).(*http.Header); ok {
+		return dst
+	}
+	return nil
+}
+
 // Client is a low-level ATProto XRPC client. Safe for concurrent use.
 type Client struct {
 	Host       string                  // base URL, e.g. "https://bsky.social" (required)
@@ -44,6 +78,10 @@ type Client struct {
 	// (another process behind the same address) still have some. None or
 	// 0 = park only when the quota is spent.
 	RateLimitReserve gt.Option[float64]
+
+	// MaxResponseBody overrides the default 5 MiB cap for JSON responses.
+	// Values <= 0 use the default 5 MiB cap.
+	MaxResponseBody int64
 
 	session    sessionState
 	rl         rateLimitState
@@ -157,11 +195,18 @@ type rawResponse struct {
 // to the bounded io.ReadAll path unchanged, so non-segment endpoints and servers
 // that don't set the header keep working exactly as before.
 func readResponseBody(body io.Reader, contentLength, limit int64) ([]byte, error) {
-	if contentLength < 0 || contentLength > limit {
-		// Unknown length, or a declared length over our safety cap: read bounded.
-		// (contentLength > limit is surfaced as the same truncation the LimitReader
-		// would produce; the caller's limit is the zstd-bomb / oversized-body guard.)
-		return io.ReadAll(io.LimitReader(body, limit))
+	if contentLength > limit {
+		return nil, fmt.Errorf("%w: Content-Length %d > %d", ErrResponseTooLarge, contentLength, limit)
+	}
+	if contentLength < 0 {
+		buf, err := io.ReadAll(io.LimitReader(body, limit+1))
+		if err != nil {
+			return nil, err
+		}
+		if int64(len(buf)) > limit {
+			return nil, fmt.Errorf("%w: exceeded %d bytes", ErrResponseTooLarge, limit)
+		}
+		return buf, nil
 	}
 	buf := make([]byte, contentLength)
 	if _, err := io.ReadFull(body, buf); err != nil {
@@ -310,6 +355,12 @@ func (c *Client) doInternal(ctx context.Context, method, nsid, contentType strin
 			req.Header.Set("Authorization", "Bearer "+auth.AccessJwt)
 		}
 
+		if hook := requestHookFromContext(ctx); hook != nil {
+			if err := hook(req); err != nil {
+				return err
+			}
+		}
+
 		// Execute.
 		resp, err := c.client().Do(req)
 		if err != nil {
@@ -328,12 +379,18 @@ func (c *Client) doInternal(ctx context.Context, method, nsid, contentType strin
 		}
 
 		respLimit := int64(maxResponseBody)
+		if c.MaxResponseBody > 0 {
+			respLimit = c.MaxResponseBody
+		}
 		if isRaw {
 			respLimit = maxRawResponseBody
 		}
 		respBody, err := readResponseBody(resp.Body, resp.ContentLength, respLimit)
 		_ = resp.Body.Close()
 		if err != nil {
+			if errors.Is(err, ErrResponseTooLarge) {
+				return err
+			}
 			lastErr = err
 			continue
 		}
@@ -345,6 +402,9 @@ func (c *Client) doInternal(ctx context.Context, method, nsid, contentType strin
 
 		// Success.
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			if dst := responseHeadersFromContext(ctx); dst != nil {
+				*dst = resp.Header.Clone()
+			}
 			if out != nil && len(respBody) > 0 {
 				if raw, ok := out.(*rawResponse); ok {
 					raw.data = respBody
@@ -385,33 +445,34 @@ func (c *Client) QueryStream(ctx context.Context, nsid string, params map[string
 	return body, err
 }
 
+// QueryStreamWithHeaders executes an XRPC query and returns the streaming
+// response body alongside its response headers. The caller MUST close the
+// returned ReadCloser.
+func (c *Client) QueryStreamWithHeaders(ctx context.Context, nsid string, params map[string]any) (io.ReadCloser, http.Header, error) {
+	body, _, hdrs, err := c.queryStreamInternal(ctx, nsid, params)
+	return body, hdrs, err
+}
+
 // QueryStreamHost is [QueryStream] that also reports the host that
-// served the response — the final request URL's host after any
-// redirects. For a request against a relay that 302-redirects to a PDS,
-// host is the PDS, not the relay.
-//
-// On the success path host comes from the response's (post-redirect)
-// request URL. On the error path the host is also carried on the
-// returned [*Error] (Error.Host), so callers that only inspect the
-// error still get attribution; the explicit return exists for the
-// success path, where there is no error to carry it.
-//
-// host may be empty if the request failed before any response was
-// received (e.g. a dial error); in that case err is the transport
-// error, which is not an [*Error] and carries no host.
+// served the response — the final request URL's host after any redirects.
 func (c *Client) QueryStreamHost(ctx context.Context, nsid string, params map[string]any) (body io.ReadCloser, host string, err error) {
+	body, host, _, err = c.queryStreamInternal(ctx, nsid, params)
+	return body, host, err
+}
+
+func (c *Client) queryStreamInternal(ctx context.Context, nsid string, params map[string]any) (body io.ReadCloser, host string, hdrs http.Header, err error) {
 	u := c.Host + "/xrpc/" + nsid
 	if len(params) > 0 {
 		enc, err := encodeParams(params)
 		if err != nil {
-			return nil, "", err
+			return nil, "", nil, err
 		}
 		u += "?" + enc
 	}
 
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
-		return nil, "", fmt.Errorf("xrpc: build request: %w", err)
+		return nil, "", nil, fmt.Errorf("xrpc: build request: %w", err)
 	}
 
 	req.Header.Set("User-Agent", c.userAgent())
@@ -420,13 +481,18 @@ func (c *Client) QueryStreamHost(ctx context.Context, nsid string, params map[st
 	if auth := c.Auth(); auth != nil && auth.AccessJwt != "" {
 		req.Header.Set("Authorization", "Bearer "+auth.AccessJwt)
 	}
+	if hook := requestHookFromContext(ctx); hook != nil {
+		if err := hook(req); err != nil {
+			return nil, "", nil, err
+		}
+	}
 
 	if _, err := c.rl.wait(ctx, rateLimitKey{host: hostOfURL(c.Host), nsid: nsid}); err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	resp, err := c.client().Do(req)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	c.trackRateLimit(resp, nsid, c.retryPolicy())
 
@@ -437,13 +503,13 @@ func (c *Client) QueryStreamHost(ctx context.Context, nsid string, params map[st
 	}
 
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return resp.Body, host, nil
+		return resp.Body, host, resp.Header.Clone(), nil
 	}
 
 	// Error: read small body for error message, then close.
 	defer func() { _ = resp.Body.Close() }()
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10)) // 64KB for error JSON
-	return nil, host, parseError(resp, respBody)
+	return nil, host, nil, parseError(resp, respBody)
 }
 
 // hostOfURL extracts the host (host:port) from a base URL string, or ""

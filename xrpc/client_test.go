@@ -222,9 +222,8 @@ func TestQuery_ResponseBodyLimit(t *testing.T) {
 
 	var out map[string]string
 	err := c.Query(context.Background(), "test.method", nil, &out)
-	// Should fail to decode because body was truncated at 5MB.
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "decode response")
+	// Exceeding the 5MB limit must return ErrResponseTooLarge instead of truncating.
+	require.ErrorIs(t, err, ErrResponseTooLarge)
 }
 
 func TestQuery_NetworkErrorRetried(t *testing.T) {
@@ -558,14 +557,13 @@ func TestReadResponseBody_OverlongBodyFailsLoud(t *testing.T) {
 	assert.Contains(t, err.Error(), "exceeds Content-Length")
 }
 
-func TestReadResponseBody_ContentLengthOverLimitFallsBackBounded(t *testing.T) {
+func TestReadResponseBody_ContentLengthOverLimitReturnsTooLarge(t *testing.T) {
 	t.Parallel()
-	// A declared length above the safety cap must not pre-allocate it; it falls
-	// back to the bounded read, which truncates at the limit.
+	// A declared length above the safety cap must fail with ErrResponseTooLarge
+	// before pre-allocating or silently truncating.
 	body := []byte("0123456789")
-	got, err := readResponseBody(bytes.NewReader(body), 10, 4)
-	require.NoError(t, err)
-	assert.Equal(t, body[:4], got)
+	_, err := readResponseBody(bytes.NewReader(body), 10, 4)
+	require.ErrorIs(t, err, ErrResponseTooLarge)
 }
 
 func TestQueryRaw_Success(t *testing.T) {
