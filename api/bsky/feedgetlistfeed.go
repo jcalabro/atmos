@@ -19,6 +19,7 @@ var (
 	jsonKey_FeedGetListFeed_Output_dollar_type = []byte("\"$type\":")
 	jsonKey_FeedGetListFeed_Output_cursor      = []byte("\"cursor\":")
 	jsonKey_FeedGetListFeed_Output_feed        = []byte("\"feed\":")
+	jsonKey_FeedGetListFeed_Output_startCursor = []byte("\"startCursor\":")
 )
 
 func (s *FeedGetListFeed_Output) MarshalJSON() ([]byte, error) {
@@ -61,6 +62,14 @@ func (s *FeedGetListFeed_Output) AppendJSON(buf []byte) ([]byte, error) {
 	}
 	buf = append(buf, ']')
 	first = false
+	if s.StartCursor.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_FeedGetListFeed_Output_startCursor...)
+		buf = cbor.AppendJSONString(buf, s.StartCursor.Val())
+		first = false
+	}
 	for _, ef := range s.extra {
 		if ef.Encoding != extraEncodingJSON {
 			continue
@@ -147,6 +156,20 @@ func (s *FeedGetListFeed_Output) UnmarshalJSONAt(data []byte, pos int) (int, err
 					return 0, err
 				}
 			}
+		case "startCursor":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.StartCursor = gt.Some(v)
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipJSONValue(data, pos)
@@ -164,6 +187,7 @@ var (
 	cborKey_FeedGetListFeed_Output_feed        = cbor.AppendTextKey(nil, "feed")
 	cborKey_FeedGetListFeed_Output_dollar_type = cbor.AppendTextKey(nil, "$type")
 	cborKey_FeedGetListFeed_Output_cursor      = cbor.AppendTextKey(nil, "cursor")
+	cborKey_FeedGetListFeed_Output_startCursor = cbor.AppendTextKey(nil, "startCursor")
 )
 
 func (s *FeedGetListFeed_Output) MarshalCBOR() ([]byte, error) {
@@ -176,6 +200,9 @@ func (s *FeedGetListFeed_Output) AppendCBOR(buf []byte) ([]byte, error) {
 		n++
 	}
 	if s.Cursor.HasVal() {
+		n++
+	}
+	if s.StartCursor.HasVal() {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -201,6 +228,11 @@ func (s *FeedGetListFeed_Output) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_FeedGetListFeed_Output_cursor...)
 			buf = cbor.AppendText(buf, s.Cursor.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "startCursor", buf)
+		if s.StartCursor.HasVal() {
+			buf = append(buf, cborKey_FeedGetListFeed_Output_startCursor...)
+			buf = cbor.AppendText(buf, s.StartCursor.Val())
+		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
 		buf = append(buf, cborKey_FeedGetListFeed_Output_feed...)
@@ -219,6 +251,10 @@ func (s *FeedGetListFeed_Output) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.Cursor.HasVal() {
 			buf = append(buf, cborKey_FeedGetListFeed_Output_cursor...)
 			buf = cbor.AppendText(buf, s.Cursor.Val())
+		}
+		if s.StartCursor.HasVal() {
+			buf = append(buf, cborKey_FeedGetListFeed_Output_startCursor...)
+			buf = cbor.AppendText(buf, s.StartCursor.Val())
 		}
 	}
 	return buf, nil
@@ -315,6 +351,26 @@ func (s *FeedGetListFeed_Output) UnmarshalCBORAt(data []byte, pos int) (int, err
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "startCursor" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.StartCursor = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipValue(data, pos)
@@ -331,6 +387,7 @@ type FeedGetListFeed_Output struct {
 	LexiconTypeID string                  `json:"$type,omitempty"`
 	Cursor        gt.Option[string]       `json:"cursor,omitzero"`
 	Feed          []FeedDefs_FeedViewPost `json:"feed"`
+	StartCursor   gt.Option[string]       `json:"startCursor,omitzero"` // Cursor identifying the newest item in this page. Pass it as since on a later request to fetch onl...
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -339,7 +396,7 @@ type FeedGetListFeed_Output struct {
 // FeedGetListFeed calls the XRPC query "app.bsky.feed.getListFeed".
 //
 // Get a feed of recent posts from a list (posts and reposts from any actors on the list). Does not require auth.
-func FeedGetListFeed(ctx context.Context, c *xrpc.Client, cursor string, limit int64, list string) (*FeedGetListFeed_Output, error) {
+func FeedGetListFeed(ctx context.Context, c *xrpc.Client, cursor string, limit int64, list string, since string) (*FeedGetListFeed_Output, error) {
 	params := map[string]any{}
 	if cursor != "" {
 		params["cursor"] = cursor
@@ -348,6 +405,9 @@ func FeedGetListFeed(ctx context.Context, c *xrpc.Client, cursor string, limit i
 		params["limit"] = limit
 	}
 	params["list"] = list
+	if since != "" {
+		params["since"] = since
+	}
 	var out FeedGetListFeed_Output
 	return &out, c.Query(ctx, "app.bsky.feed.getListFeed", params, &out)
 }

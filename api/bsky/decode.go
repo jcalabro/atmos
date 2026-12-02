@@ -15,6 +15,12 @@ func DecodeRecord(collection string, data []byte) (any, error) {
 			return nil, err
 		}
 		return &v, nil
+	case "app.bsky.actor.link":
+		var v ActorLink
+		if err := v.UnmarshalCBOR(data); err != nil {
+			return nil, err
+		}
+		return &v, nil
 	case "app.bsky.actor.profile":
 		var v ActorProfile
 		if err := v.UnmarshalCBOR(data); err != nil {

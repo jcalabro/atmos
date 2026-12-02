@@ -7455,6 +7455,467 @@ func (s *ActorDefs_ProfileAssociatedGerm) UnmarshalJSONAt(data []byte, pos int) 
 	}
 }
 
+// ActorDefs_ProfileLinkView is a "profileLinkView" in the app.bsky.actor.defs schema.
+type ActorDefs_ProfileLinkView struct {
+	LexiconTypeID string                       `json:"$type,omitempty"`
+	CID           string                       `json:"cid"`
+	Icon          gt.Option[string]            `json:"icon,omitzero"` // Image URL for the destination site's icon.
+	Labels        []comatproto.LabelDefs_Label `json:"labels,omitempty"`
+	Title         gt.Option[string]            `json:"title,omitzero"`
+	URI           string                       `json:"uri"` // The app.bsky.actor.link record, e.g. for reporting the link.
+	URL           string                       `json:"url"` // The link destination.
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// Precomputed CBOR key tokens for ActorDefs_ProfileLinkView.
+var (
+	cborKey_ActorDefs_ProfileLinkView_cid         = cbor.AppendTextKey(nil, "cid")
+	cborKey_ActorDefs_ProfileLinkView_uri         = cbor.AppendTextKey(nil, "uri")
+	cborKey_ActorDefs_ProfileLinkView_url         = cbor.AppendTextKey(nil, "url")
+	cborKey_ActorDefs_ProfileLinkView_icon        = cbor.AppendTextKey(nil, "icon")
+	cborKey_ActorDefs_ProfileLinkView_dollar_type = cbor.AppendTextKey(nil, "$type")
+	cborKey_ActorDefs_ProfileLinkView_title       = cbor.AppendTextKey(nil, "title")
+	cborKey_ActorDefs_ProfileLinkView_labels      = cbor.AppendTextKey(nil, "labels")
+)
+
+func (s *ActorDefs_ProfileLinkView) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *ActorDefs_ProfileLinkView) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 3 + countExtra(s.extra, extraEncodingCBOR)
+	if s.Icon.HasVal() {
+		n++
+	}
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.Title.HasVal() {
+		n++
+	}
+	if len(s.Labels) > 0 {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "cid", buf)
+		buf = append(buf, cborKey_ActorDefs_ProfileLinkView_cid...)
+		buf = cbor.AppendText(buf, s.CID)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "uri", buf)
+		buf = append(buf, cborKey_ActorDefs_ProfileLinkView_uri...)
+		buf = cbor.AppendText(buf, s.URI)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "url", buf)
+		buf = append(buf, cborKey_ActorDefs_ProfileLinkView_url...)
+		buf = cbor.AppendText(buf, s.URL)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "icon", buf)
+		if s.Icon.HasVal() {
+			buf = append(buf, cborKey_ActorDefs_ProfileLinkView_icon...)
+			buf = cbor.AppendText(buf, s.Icon.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_ActorDefs_ProfileLinkView_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "title", buf)
+		if s.Title.HasVal() {
+			buf = append(buf, cborKey_ActorDefs_ProfileLinkView_title...)
+			buf = cbor.AppendText(buf, s.Title.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "labels", buf)
+		if len(s.Labels) > 0 {
+			buf = append(buf, cborKey_ActorDefs_ProfileLinkView_labels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Labels)))
+			for _, item := range s.Labels {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		buf = append(buf, cborKey_ActorDefs_ProfileLinkView_cid...)
+		buf = cbor.AppendText(buf, s.CID)
+		buf = append(buf, cborKey_ActorDefs_ProfileLinkView_uri...)
+		buf = cbor.AppendText(buf, s.URI)
+		buf = append(buf, cborKey_ActorDefs_ProfileLinkView_url...)
+		buf = cbor.AppendText(buf, s.URL)
+		if s.Icon.HasVal() {
+			buf = append(buf, cborKey_ActorDefs_ProfileLinkView_icon...)
+			buf = cbor.AppendText(buf, s.Icon.Val())
+		}
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_ActorDefs_ProfileLinkView_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		if s.Title.HasVal() {
+			buf = append(buf, cborKey_ActorDefs_ProfileLinkView_title...)
+			buf = cbor.AppendText(buf, s.Title.Val())
+		}
+		if len(s.Labels) > 0 {
+			buf = append(buf, cborKey_ActorDefs_ProfileLinkView_labels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Labels)))
+			for _, item := range s.Labels {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return buf, nil
+}
+
+func (s *ActorDefs_ProfileLinkView) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *ActorDefs_ProfileLinkView) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 3:
+			if string(data[keyStart:keyEnd]) == "cid" {
+				s.CID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "uri" {
+				s.URI, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "url" {
+				s.URL, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 4:
+			if string(data[keyStart:keyEnd]) == "icon" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Icon = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "title" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Title = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 6:
+			if string(data[keyStart:keyEnd]) == "labels" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Labels = make([]comatproto.LabelDefs_Label, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Labels[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for ActorDefs_ProfileLinkView.
+var (
+	jsonKey_ActorDefs_ProfileLinkView_dollar_type = []byte("\"$type\":")
+	jsonKey_ActorDefs_ProfileLinkView_cid         = []byte("\"cid\":")
+	jsonKey_ActorDefs_ProfileLinkView_icon        = []byte("\"icon\":")
+	jsonKey_ActorDefs_ProfileLinkView_labels      = []byte("\"labels\":")
+	jsonKey_ActorDefs_ProfileLinkView_title       = []byte("\"title\":")
+	jsonKey_ActorDefs_ProfileLinkView_uri         = []byte("\"uri\":")
+	jsonKey_ActorDefs_ProfileLinkView_url         = []byte("\"url\":")
+)
+
+func (s *ActorDefs_ProfileLinkView) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *ActorDefs_ProfileLinkView) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ActorDefs_ProfileLinkView_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_ActorDefs_ProfileLinkView_cid...)
+	buf = cbor.AppendJSONString(buf, s.CID)
+	first = false
+	if s.Icon.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ActorDefs_ProfileLinkView_icon...)
+		buf = cbor.AppendJSONString(buf, s.Icon.Val())
+		first = false
+	}
+	if len(s.Labels) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ActorDefs_ProfileLinkView_labels...)
+		buf = append(buf, '[')
+		for i, item := range s.Labels {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.Title.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ActorDefs_ProfileLinkView_title...)
+		buf = cbor.AppendJSONString(buf, s.Title.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_ActorDefs_ProfileLinkView_uri...)
+	buf = cbor.AppendJSONString(buf, s.URI)
+	first = false
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_ActorDefs_ProfileLinkView_url...)
+	buf = cbor.AppendJSONString(buf, s.URL)
+	first = false
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *ActorDefs_ProfileLinkView) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *ActorDefs_ProfileLinkView) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "cid":
+			s.CID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "icon":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Icon = gt.Some(v)
+			}
+		case "labels":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Labels = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.LabelDefs_Label
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Labels = append(s.Labels, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "title":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Title = gt.Some(v)
+			}
+		case "uri":
+			s.URI, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "url":
+			s.URL, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
 // ActorDefs_ProfileView is a "profileView" in the app.bsky.actor.defs schema.
 type ActorDefs_ProfileView struct {
 	LexiconTypeID string                                 `json:"$type,omitempty"`
@@ -9380,13 +9841,14 @@ type ActorDefs_ProfileViewDetailed struct {
 	IndexedAt            gt.Option[string]                         `json:"indexedAt,omitzero"`
 	JoinedViaStarterPack gt.Option[GraphDefs_StarterPackViewBasic] `json:"joinedViaStarterPack,omitzero"`
 	Labels               []comatproto.LabelDefs_Label              `json:"labels,omitempty"`
+	Links                []ActorDefs_ProfileLinkView               `json:"links,omitempty"` // The profile's links, in display order. Links that were taken down or don't resolve are left out.
 	PinnedPost           gt.Option[comatproto.RepoStrongRef]       `json:"pinnedPost,omitzero"`
 	PostsCount           gt.Option[int64]                          `json:"postsCount,omitzero"`
 	Pronouns             gt.Option[string]                         `json:"pronouns,omitzero"`
 	Status               gt.Option[ActorDefs_StatusView]           `json:"status,omitzero"`
 	Verification         gt.Option[ActorDefs_VerificationState]    `json:"verification,omitzero"`
 	Viewer               gt.Option[ActorDefs_ViewerState]          `json:"viewer,omitzero"`
-	Website              gt.Option[string]                         `json:"website,omitzero"`
+	Website              gt.Option[string]                         `json:"website,omitzero"` // Deprecated: use links instead.
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -9397,6 +9859,7 @@ var (
 	cborKey_ActorDefs_ProfileViewDetailed_did                  = cbor.AppendTextKey(nil, "did")
 	cborKey_ActorDefs_ProfileViewDetailed_dollar_type          = cbor.AppendTextKey(nil, "$type")
 	cborKey_ActorDefs_ProfileViewDetailed_debug                = cbor.AppendTextKey(nil, "debug")
+	cborKey_ActorDefs_ProfileViewDetailed_links                = cbor.AppendTextKey(nil, "links")
 	cborKey_ActorDefs_ProfileViewDetailed_avatar               = cbor.AppendTextKey(nil, "avatar")
 	cborKey_ActorDefs_ProfileViewDetailed_banner               = cbor.AppendTextKey(nil, "banner")
 	cborKey_ActorDefs_ProfileViewDetailed_handle               = cbor.AppendTextKey(nil, "handle")
@@ -9428,6 +9891,9 @@ func (s *ActorDefs_ProfileViewDetailed) AppendCBOR(buf []byte) ([]byte, error) {
 		n++
 	}
 	if s.Debug != nil {
+		n++
+	}
+	if len(s.Links) > 0 {
 		n++
 	}
 	if s.Avatar.HasVal() {
@@ -9499,6 +9965,18 @@ func (s *ActorDefs_ProfileViewDetailed) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.Debug != nil {
 			buf = append(buf, cborKey_ActorDefs_ProfileViewDetailed_debug...)
 			buf = cbor.AppendNull(buf)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "links", buf)
+		if len(s.Links) > 0 {
+			buf = append(buf, cborKey_ActorDefs_ProfileViewDetailed_links...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Links)))
+			for _, item := range s.Links {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
 		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "avatar", buf)
 		if s.Avatar.HasVal() {
@@ -9665,6 +10143,17 @@ func (s *ActorDefs_ProfileViewDetailed) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.Debug != nil {
 			buf = append(buf, cborKey_ActorDefs_ProfileViewDetailed_debug...)
 			buf = cbor.AppendNull(buf)
+		}
+		if len(s.Links) > 0 {
+			buf = append(buf, cborKey_ActorDefs_ProfileViewDetailed_links...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Links)))
+			for _, item := range s.Links {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
 		}
 		if s.Avatar.HasVal() {
 			buf = append(buf, cborKey_ActorDefs_ProfileViewDetailed_avatar...)
@@ -9859,6 +10348,24 @@ func (s *ActorDefs_ProfileViewDetailed) UnmarshalCBORAt(data []byte, pos int) (i
 				pos, err = cbor.SkipValue(data, pos)
 				if err != nil {
 					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "links" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Links = make([]ActorDefs_ProfileLinkView, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Links[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
 				}
 			} else {
 				valueStart := pos
@@ -10188,6 +10695,7 @@ var (
 	jsonKey_ActorDefs_ProfileViewDetailed_indexedAt            = []byte("\"indexedAt\":")
 	jsonKey_ActorDefs_ProfileViewDetailed_joinedViaStarterPack = []byte("\"joinedViaStarterPack\":")
 	jsonKey_ActorDefs_ProfileViewDetailed_labels               = []byte("\"labels\":")
+	jsonKey_ActorDefs_ProfileViewDetailed_links                = []byte("\"links\":")
 	jsonKey_ActorDefs_ProfileViewDetailed_pinnedPost           = []byte("\"pinnedPost\":")
 	jsonKey_ActorDefs_ProfileViewDetailed_postsCount           = []byte("\"postsCount\":")
 	jsonKey_ActorDefs_ProfileViewDetailed_pronouns             = []byte("\"pronouns\":")
@@ -10337,6 +10845,25 @@ func (s *ActorDefs_ProfileViewDetailed) AppendJSON(buf []byte) ([]byte, error) {
 		buf = append(buf, jsonKey_ActorDefs_ProfileViewDetailed_labels...)
 		buf = append(buf, '[')
 		for i, item := range s.Labels {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if len(s.Links) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ActorDefs_ProfileViewDetailed_links...)
+		buf = append(buf, '[')
+		for i, item := range s.Links {
 			if i > 0 {
 				buf = append(buf, ',')
 			}
@@ -10664,6 +11191,33 @@ func (s *ActorDefs_ProfileViewDetailed) UnmarshalJSONAt(data []byte, pos int) (i
 						return 0, err
 					}
 					s.Labels = append(s.Labels, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "links":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Links = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileLinkView
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Links = append(s.Links, elem)
 					pos = cbor.SkipJSONComma(data, pos)
 				}
 			} else {

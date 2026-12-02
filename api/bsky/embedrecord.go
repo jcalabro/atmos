@@ -1520,18 +1520,21 @@ func (s *EmbedRecord_ViewNotFound) UnmarshalJSONAt(data []byte, pos int) (int, e
 
 // EmbedRecord_ViewRecord is a "viewRecord" in the app.bsky.embed.record schema.
 type EmbedRecord_ViewRecord struct {
-	LexiconTypeID string                          `json:"$type,omitempty"`
-	Author        ActorDefs_ProfileViewBasic      `json:"author"`
-	CID           string                          `json:"cid"`
-	Embeds        []EmbedRecord_ViewRecord_Embeds `json:"embeds,omitempty"`
-	IndexedAt     string                          `json:"indexedAt"`
-	Labels        []comatproto.LabelDefs_Label    `json:"labels,omitempty"`
-	LikeCount     gt.Option[int64]                `json:"likeCount,omitzero"`
-	QuoteCount    gt.Option[int64]                `json:"quoteCount,omitzero"`
-	ReplyCount    gt.Option[int64]                `json:"replyCount,omitzero"`
-	RepostCount   gt.Option[int64]                `json:"repostCount,omitzero"`
-	URI           string                          `json:"uri"`
-	Value         json.RawMessage                 `json:"value"` // The record data itself.
+	LexiconTypeID     string                          `json:"$type,omitempty"`
+	Author            ActorDefs_ProfileViewBasic      `json:"author"`
+	CID               string                          `json:"cid"`
+	EditedAt          gt.Option[string]               `json:"editedAt,omitzero"` // Present if the record has been edited. Timestamp when the current version of the record was index...
+	Embeds            []EmbedRecord_ViewRecord_Embeds `json:"embeds,omitempty"`
+	IndexedAt         string                          `json:"indexedAt"`
+	Labels            []comatproto.LabelDefs_Label    `json:"labels,omitempty"`
+	LikeCount         gt.Option[int64]                `json:"likeCount,omitzero"`
+	OpThreadPostCount gt.Option[int64]                `json:"opThreadPostCount,omitzero"` // The total number of posts in the contiguous OP thread that this post belongs to. Only present whe...
+	OpThreadPostIndex gt.Option[int64]                `json:"opThreadPostIndex,omitzero"` // The 1-indexed position of this post within the contiguous OP thread. Only present when this post ...
+	QuoteCount        gt.Option[int64]                `json:"quoteCount,omitzero"`
+	ReplyCount        gt.Option[int64]                `json:"replyCount,omitzero"`
+	RepostCount       gt.Option[int64]                `json:"repostCount,omitzero"`
+	URI               string                          `json:"uri"`
+	Value             json.RawMessage                 `json:"value"` // The record data itself.
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -1776,18 +1779,21 @@ func (u *EmbedRecord_ViewRecord_Embeds) UnmarshalCBORAt(data []byte, pos int) (i
 
 // Precomputed CBOR key tokens for EmbedRecord_ViewRecord.
 var (
-	cborKey_EmbedRecord_ViewRecord_cid         = cbor.AppendTextKey(nil, "cid")
-	cborKey_EmbedRecord_ViewRecord_uri         = cbor.AppendTextKey(nil, "uri")
-	cborKey_EmbedRecord_ViewRecord_dollar_type = cbor.AppendTextKey(nil, "$type")
-	cborKey_EmbedRecord_ViewRecord_value       = cbor.AppendTextKey(nil, "value")
-	cborKey_EmbedRecord_ViewRecord_author      = cbor.AppendTextKey(nil, "author")
-	cborKey_EmbedRecord_ViewRecord_embeds      = cbor.AppendTextKey(nil, "embeds")
-	cborKey_EmbedRecord_ViewRecord_labels      = cbor.AppendTextKey(nil, "labels")
-	cborKey_EmbedRecord_ViewRecord_indexedAt   = cbor.AppendTextKey(nil, "indexedAt")
-	cborKey_EmbedRecord_ViewRecord_likeCount   = cbor.AppendTextKey(nil, "likeCount")
-	cborKey_EmbedRecord_ViewRecord_quoteCount  = cbor.AppendTextKey(nil, "quoteCount")
-	cborKey_EmbedRecord_ViewRecord_replyCount  = cbor.AppendTextKey(nil, "replyCount")
-	cborKey_EmbedRecord_ViewRecord_repostCount = cbor.AppendTextKey(nil, "repostCount")
+	cborKey_EmbedRecord_ViewRecord_cid               = cbor.AppendTextKey(nil, "cid")
+	cborKey_EmbedRecord_ViewRecord_uri               = cbor.AppendTextKey(nil, "uri")
+	cborKey_EmbedRecord_ViewRecord_dollar_type       = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedRecord_ViewRecord_value             = cbor.AppendTextKey(nil, "value")
+	cborKey_EmbedRecord_ViewRecord_author            = cbor.AppendTextKey(nil, "author")
+	cborKey_EmbedRecord_ViewRecord_embeds            = cbor.AppendTextKey(nil, "embeds")
+	cborKey_EmbedRecord_ViewRecord_labels            = cbor.AppendTextKey(nil, "labels")
+	cborKey_EmbedRecord_ViewRecord_editedAt          = cbor.AppendTextKey(nil, "editedAt")
+	cborKey_EmbedRecord_ViewRecord_indexedAt         = cbor.AppendTextKey(nil, "indexedAt")
+	cborKey_EmbedRecord_ViewRecord_likeCount         = cbor.AppendTextKey(nil, "likeCount")
+	cborKey_EmbedRecord_ViewRecord_quoteCount        = cbor.AppendTextKey(nil, "quoteCount")
+	cborKey_EmbedRecord_ViewRecord_replyCount        = cbor.AppendTextKey(nil, "replyCount")
+	cborKey_EmbedRecord_ViewRecord_repostCount       = cbor.AppendTextKey(nil, "repostCount")
+	cborKey_EmbedRecord_ViewRecord_opThreadPostCount = cbor.AppendTextKey(nil, "opThreadPostCount")
+	cborKey_EmbedRecord_ViewRecord_opThreadPostIndex = cbor.AppendTextKey(nil, "opThreadPostIndex")
 )
 
 func (s *EmbedRecord_ViewRecord) MarshalCBOR() ([]byte, error) {
@@ -1805,6 +1811,9 @@ func (s *EmbedRecord_ViewRecord) AppendCBOR(buf []byte) ([]byte, error) {
 	if len(s.Labels) > 0 {
 		n++
 	}
+	if s.EditedAt.HasVal() {
+		n++
+	}
 	if s.LikeCount.HasVal() {
 		n++
 	}
@@ -1815,6 +1824,12 @@ func (s *EmbedRecord_ViewRecord) AppendCBOR(buf []byte) ([]byte, error) {
 		n++
 	}
 	if s.RepostCount.HasVal() {
+		n++
+	}
+	if s.OpThreadPostCount.HasVal() {
+		n++
+	}
+	if s.OpThreadPostIndex.HasVal() {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -1867,6 +1882,11 @@ func (s *EmbedRecord_ViewRecord) AppendCBOR(buf []byte) ([]byte, error) {
 				}
 			}
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "editedAt", buf)
+		if s.EditedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedRecord_ViewRecord_editedAt...)
+			buf = cbor.AppendText(buf, s.EditedAt.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "indexedAt", buf)
 		buf = append(buf, cborKey_EmbedRecord_ViewRecord_indexedAt...)
 		buf = cbor.AppendText(buf, s.IndexedAt)
@@ -1889,6 +1909,16 @@ func (s *EmbedRecord_ViewRecord) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.RepostCount.HasVal() {
 			buf = append(buf, cborKey_EmbedRecord_ViewRecord_repostCount...)
 			buf = cbor.AppendInt(buf, s.RepostCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "opThreadPostCount", buf)
+		if s.OpThreadPostCount.HasVal() {
+			buf = append(buf, cborKey_EmbedRecord_ViewRecord_opThreadPostCount...)
+			buf = cbor.AppendInt(buf, s.OpThreadPostCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "opThreadPostIndex", buf)
+		if s.OpThreadPostIndex.HasVal() {
+			buf = append(buf, cborKey_EmbedRecord_ViewRecord_opThreadPostIndex...)
+			buf = cbor.AppendInt(buf, s.OpThreadPostIndex.Val())
 		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
@@ -1932,6 +1962,10 @@ func (s *EmbedRecord_ViewRecord) AppendCBOR(buf []byte) ([]byte, error) {
 				}
 			}
 		}
+		if s.EditedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedRecord_ViewRecord_editedAt...)
+			buf = cbor.AppendText(buf, s.EditedAt.Val())
+		}
 		buf = append(buf, cborKey_EmbedRecord_ViewRecord_indexedAt...)
 		buf = cbor.AppendText(buf, s.IndexedAt)
 		if s.LikeCount.HasVal() {
@@ -1949,6 +1983,14 @@ func (s *EmbedRecord_ViewRecord) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.RepostCount.HasVal() {
 			buf = append(buf, cborKey_EmbedRecord_ViewRecord_repostCount...)
 			buf = cbor.AppendInt(buf, s.RepostCount.Val())
+		}
+		if s.OpThreadPostCount.HasVal() {
+			buf = append(buf, cborKey_EmbedRecord_ViewRecord_opThreadPostCount...)
+			buf = cbor.AppendInt(buf, s.OpThreadPostCount.Val())
+		}
+		if s.OpThreadPostIndex.HasVal() {
+			buf = append(buf, cborKey_EmbedRecord_ViewRecord_opThreadPostIndex...)
+			buf = cbor.AppendInt(buf, s.OpThreadPostIndex.Val())
 		}
 	}
 	return buf, nil
@@ -2072,6 +2114,26 @@ func (s *EmbedRecord_ViewRecord) UnmarshalCBORAt(data []byte, pos int) (int, err
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 8:
+			if string(data[keyStart:keyEnd]) == "editedAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.EditedAt = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 9:
 			if string(data[keyStart:keyEnd]) == "indexedAt" {
 				s.IndexedAt, pos, err = cbor.ReadText(data, pos)
@@ -2148,6 +2210,37 @@ func (s *EmbedRecord_ViewRecord) UnmarshalCBORAt(data []byte, pos int) (int, err
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 17:
+			if string(data[keyStart:keyEnd]) == "opThreadPostCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.OpThreadPostCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "opThreadPostIndex" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.OpThreadPostIndex = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipValue(data, pos)
@@ -2162,18 +2255,21 @@ func (s *EmbedRecord_ViewRecord) UnmarshalCBORAt(data []byte, pos int) (int, err
 
 // Precomputed JSON key tokens for EmbedRecord_ViewRecord.
 var (
-	jsonKey_EmbedRecord_ViewRecord_dollar_type = []byte("\"$type\":")
-	jsonKey_EmbedRecord_ViewRecord_author      = []byte("\"author\":")
-	jsonKey_EmbedRecord_ViewRecord_cid         = []byte("\"cid\":")
-	jsonKey_EmbedRecord_ViewRecord_embeds      = []byte("\"embeds\":")
-	jsonKey_EmbedRecord_ViewRecord_indexedAt   = []byte("\"indexedAt\":")
-	jsonKey_EmbedRecord_ViewRecord_labels      = []byte("\"labels\":")
-	jsonKey_EmbedRecord_ViewRecord_likeCount   = []byte("\"likeCount\":")
-	jsonKey_EmbedRecord_ViewRecord_quoteCount  = []byte("\"quoteCount\":")
-	jsonKey_EmbedRecord_ViewRecord_replyCount  = []byte("\"replyCount\":")
-	jsonKey_EmbedRecord_ViewRecord_repostCount = []byte("\"repostCount\":")
-	jsonKey_EmbedRecord_ViewRecord_uri         = []byte("\"uri\":")
-	jsonKey_EmbedRecord_ViewRecord_value       = []byte("\"value\":")
+	jsonKey_EmbedRecord_ViewRecord_dollar_type       = []byte("\"$type\":")
+	jsonKey_EmbedRecord_ViewRecord_author            = []byte("\"author\":")
+	jsonKey_EmbedRecord_ViewRecord_cid               = []byte("\"cid\":")
+	jsonKey_EmbedRecord_ViewRecord_editedAt          = []byte("\"editedAt\":")
+	jsonKey_EmbedRecord_ViewRecord_embeds            = []byte("\"embeds\":")
+	jsonKey_EmbedRecord_ViewRecord_indexedAt         = []byte("\"indexedAt\":")
+	jsonKey_EmbedRecord_ViewRecord_labels            = []byte("\"labels\":")
+	jsonKey_EmbedRecord_ViewRecord_likeCount         = []byte("\"likeCount\":")
+	jsonKey_EmbedRecord_ViewRecord_opThreadPostCount = []byte("\"opThreadPostCount\":")
+	jsonKey_EmbedRecord_ViewRecord_opThreadPostIndex = []byte("\"opThreadPostIndex\":")
+	jsonKey_EmbedRecord_ViewRecord_quoteCount        = []byte("\"quoteCount\":")
+	jsonKey_EmbedRecord_ViewRecord_replyCount        = []byte("\"replyCount\":")
+	jsonKey_EmbedRecord_ViewRecord_repostCount       = []byte("\"repostCount\":")
+	jsonKey_EmbedRecord_ViewRecord_uri               = []byte("\"uri\":")
+	jsonKey_EmbedRecord_ViewRecord_value             = []byte("\"value\":")
 )
 
 func (s *EmbedRecord_ViewRecord) MarshalJSON() ([]byte, error) {
@@ -2209,6 +2305,14 @@ func (s *EmbedRecord_ViewRecord) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, jsonKey_EmbedRecord_ViewRecord_cid...)
 	buf = cbor.AppendJSONString(buf, s.CID)
 	first = false
+	if s.EditedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedRecord_ViewRecord_editedAt...)
+		buf = cbor.AppendJSONString(buf, s.EditedAt.Val())
+		first = false
+	}
 	if len(s.Embeds) > 0 {
 		if !first {
 			buf = append(buf, ',')
@@ -2259,6 +2363,22 @@ func (s *EmbedRecord_ViewRecord) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_EmbedRecord_ViewRecord_likeCount...)
 		buf = cbor.AppendJSONInt(buf, s.LikeCount.Val())
+		first = false
+	}
+	if s.OpThreadPostCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedRecord_ViewRecord_opThreadPostCount...)
+		buf = cbor.AppendJSONInt(buf, s.OpThreadPostCount.Val())
+		first = false
+	}
+	if s.OpThreadPostIndex.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedRecord_ViewRecord_opThreadPostIndex...)
+		buf = cbor.AppendJSONInt(buf, s.OpThreadPostIndex.Val())
 		first = false
 	}
 	if s.QuoteCount.HasVal() {
@@ -2352,6 +2472,20 @@ func (s *EmbedRecord_ViewRecord) UnmarshalJSONAt(data []byte, pos int) (int, err
 			if err != nil {
 				return 0, err
 			}
+		case "editedAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.EditedAt = gt.Some(v)
+			}
 		case "embeds":
 			if !cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.ReadJSONArrayStart(data, pos)
@@ -2424,6 +2558,34 @@ func (s *EmbedRecord_ViewRecord) UnmarshalJSONAt(data []byte, pos int) (int, err
 					return 0, err
 				}
 				s.LikeCount = gt.Some(v)
+			}
+		case "opThreadPostCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.OpThreadPostCount = gt.Some(v)
+			}
+		case "opThreadPostIndex":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.OpThreadPostIndex = gt.Some(v)
 			}
 		case "quoteCount":
 			if cbor.IsJSONNull(data, pos) {

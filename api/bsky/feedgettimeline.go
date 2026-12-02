@@ -14,6 +14,7 @@ var (
 	jsonKey_FeedGetTimeline_Output_dollar_type = []byte("\"$type\":")
 	jsonKey_FeedGetTimeline_Output_cursor      = []byte("\"cursor\":")
 	jsonKey_FeedGetTimeline_Output_feed        = []byte("\"feed\":")
+	jsonKey_FeedGetTimeline_Output_startCursor = []byte("\"startCursor\":")
 )
 
 func (s *FeedGetTimeline_Output) MarshalJSON() ([]byte, error) {
@@ -56,6 +57,14 @@ func (s *FeedGetTimeline_Output) AppendJSON(buf []byte) ([]byte, error) {
 	}
 	buf = append(buf, ']')
 	first = false
+	if s.StartCursor.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_FeedGetTimeline_Output_startCursor...)
+		buf = cbor.AppendJSONString(buf, s.StartCursor.Val())
+		first = false
+	}
 	for _, ef := range s.extra {
 		if ef.Encoding != extraEncodingJSON {
 			continue
@@ -142,6 +151,20 @@ func (s *FeedGetTimeline_Output) UnmarshalJSONAt(data []byte, pos int) (int, err
 					return 0, err
 				}
 			}
+		case "startCursor":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.StartCursor = gt.Some(v)
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipJSONValue(data, pos)
@@ -159,6 +182,7 @@ var (
 	cborKey_FeedGetTimeline_Output_feed        = cbor.AppendTextKey(nil, "feed")
 	cborKey_FeedGetTimeline_Output_dollar_type = cbor.AppendTextKey(nil, "$type")
 	cborKey_FeedGetTimeline_Output_cursor      = cbor.AppendTextKey(nil, "cursor")
+	cborKey_FeedGetTimeline_Output_startCursor = cbor.AppendTextKey(nil, "startCursor")
 )
 
 func (s *FeedGetTimeline_Output) MarshalCBOR() ([]byte, error) {
@@ -171,6 +195,9 @@ func (s *FeedGetTimeline_Output) AppendCBOR(buf []byte) ([]byte, error) {
 		n++
 	}
 	if s.Cursor.HasVal() {
+		n++
+	}
+	if s.StartCursor.HasVal() {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -196,6 +223,11 @@ func (s *FeedGetTimeline_Output) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_FeedGetTimeline_Output_cursor...)
 			buf = cbor.AppendText(buf, s.Cursor.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "startCursor", buf)
+		if s.StartCursor.HasVal() {
+			buf = append(buf, cborKey_FeedGetTimeline_Output_startCursor...)
+			buf = cbor.AppendText(buf, s.StartCursor.Val())
+		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
 		buf = append(buf, cborKey_FeedGetTimeline_Output_feed...)
@@ -214,6 +246,10 @@ func (s *FeedGetTimeline_Output) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.Cursor.HasVal() {
 			buf = append(buf, cborKey_FeedGetTimeline_Output_cursor...)
 			buf = cbor.AppendText(buf, s.Cursor.Val())
+		}
+		if s.StartCursor.HasVal() {
+			buf = append(buf, cborKey_FeedGetTimeline_Output_startCursor...)
+			buf = cbor.AppendText(buf, s.StartCursor.Val())
 		}
 	}
 	return buf, nil
@@ -310,6 +346,26 @@ func (s *FeedGetTimeline_Output) UnmarshalCBORAt(data []byte, pos int) (int, err
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "startCursor" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.StartCursor = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipValue(data, pos)
@@ -326,6 +382,7 @@ type FeedGetTimeline_Output struct {
 	LexiconTypeID string                  `json:"$type,omitempty"`
 	Cursor        gt.Option[string]       `json:"cursor,omitzero"`
 	Feed          []FeedDefs_FeedViewPost `json:"feed"`
+	StartCursor   gt.Option[string]       `json:"startCursor,omitzero"` // Cursor identifying the newest item in this page. Pass it as since on a later request to fetch onl...
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -334,7 +391,7 @@ type FeedGetTimeline_Output struct {
 // FeedGetTimeline calls the XRPC query "app.bsky.feed.getTimeline".
 //
 // Get a view of the requesting account's home timeline. This is expected to be some form of reverse-chronological feed.
-func FeedGetTimeline(ctx context.Context, c *xrpc.Client, algorithm string, cursor string, limit int64) (*FeedGetTimeline_Output, error) {
+func FeedGetTimeline(ctx context.Context, c *xrpc.Client, algorithm string, cursor string, limit int64, since string) (*FeedGetTimeline_Output, error) {
 	params := map[string]any{}
 	if algorithm != "" {
 		params["algorithm"] = algorithm
@@ -344,6 +401,9 @@ func FeedGetTimeline(ctx context.Context, c *xrpc.Client, algorithm string, curs
 	}
 	if limit != 0 {
 		params["limit"] = limit
+	}
+	if since != "" {
+		params["since"] = since
 	}
 	var out FeedGetTimeline_Output
 	return &out, c.Query(ctx, "app.bsky.feed.getTimeline", params, &out)

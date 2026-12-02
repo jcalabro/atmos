@@ -291,7 +291,7 @@ func (s *SpaceNotifyRepoUpdate_Input) UnmarshalCBORAt(data []byte, pos int) (int
 
 type SpaceNotifyRepoUpdate_Input struct {
 	LexiconTypeID string `json:"$type,omitempty"`
-	Data          []byte `json:"data"`
+	Data          []byte `json:"data"` // SHA-256 digest of the repo's LtHash state.
 	Repo          string `json:"repo"`
 	RepoRev       string `json:"repoRev"`
 	Space         string `json:"space"`

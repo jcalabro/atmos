@@ -623,7 +623,7 @@ func (s *SpaceDefs_RepoRemoved) UnmarshalJSONAt(data []byte, pos int) (int, erro
 // A repo in the space advanced to a new revision.
 type SpaceDefs_RepoWrite struct {
 	LexiconTypeID string            `json:"$type,omitempty"`
-	Data          []byte            `json:"data"`
+	Data          []byte            `json:"data"`                  // SHA-256 digest of the repo's LtHash state.
 	PrevSpaceRev  gt.Option[string] `json:"prevSpaceRev,omitzero"` // The space revision before this update, if any. Set in notifySpaceUpdate, where a gap indicates mi...
 	Repo          string            `json:"repo"`
 	RepoRev       string            `json:"repoRev"`

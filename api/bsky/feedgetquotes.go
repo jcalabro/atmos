@@ -406,7 +406,7 @@ type FeedGetQuotes_Output struct {
 // FeedGetQuotes calls the XRPC query "app.bsky.feed.getQuotes".
 //
 // Get a list of quotes for a given post.
-func FeedGetQuotes(ctx context.Context, c *xrpc.Client, cid string, cursor string, limit int64, uri string) (*FeedGetQuotes_Output, error) {
+func FeedGetQuotes(ctx context.Context, c *xrpc.Client, cid string, cursor string, limit int64, sort string, uri string) (*FeedGetQuotes_Output, error) {
 	params := map[string]any{}
 	if cid != "" {
 		params["cid"] = cid
@@ -416,6 +416,9 @@ func FeedGetQuotes(ctx context.Context, c *xrpc.Client, cid string, cursor strin
 	}
 	if limit != 0 {
 		params["limit"] = limit
+	}
+	if sort != "" {
+		params["sort"] = sort
 	}
 	params["uri"] = uri
 	var out FeedGetQuotes_Output

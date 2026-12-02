@@ -28,9 +28,10 @@ type ActorProfile struct {
 	DisplayName          gt.Option[string]                   `json:"displayName,omitzero"`
 	JoinedViaStarterPack gt.Option[comatproto.RepoStrongRef] `json:"joinedViaStarterPack,omitzero"`
 	Labels               gt.Option[ActorProfile_Labels]      `json:"labels,omitzero"` // Self-label values, specific to the Bluesky application, on the overall account.
+	Links                []comatproto.RepoStrongRef          `json:"links,omitempty"` // Links shown on the profile, in display order. Each ref points to an app.bsky.actor.link record in...
 	PinnedPost           gt.Option[comatproto.RepoStrongRef] `json:"pinnedPost,omitzero"`
 	Pronouns             gt.Option[string]                   `json:"pronouns,omitzero"` // Free-form pronouns text.
-	Website              gt.Option[string]                   `json:"website,omitzero"`
+	Website              gt.Option[string]                   `json:"website,omitzero"`  // Deprecated: use links instead.
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -141,6 +142,7 @@ func (u *ActorProfile_Labels) UnmarshalCBORAt(data []byte, pos int) (int, error)
 // Precomputed CBOR key tokens for ActorProfile.
 var (
 	cborKey_ActorProfile_dollar_type          = cbor.AppendTextKey(nil, "$type")
+	cborKey_ActorProfile_links                = cbor.AppendTextKey(nil, "links")
 	cborKey_ActorProfile_avatar               = cbor.AppendTextKey(nil, "avatar")
 	cborKey_ActorProfile_banner               = cbor.AppendTextKey(nil, "banner")
 	cborKey_ActorProfile_labels               = cbor.AppendTextKey(nil, "labels")
@@ -159,6 +161,9 @@ func (s *ActorProfile) MarshalCBOR() ([]byte, error) {
 
 func (s *ActorProfile) AppendCBOR(buf []byte) ([]byte, error) {
 	n := 1 + countExtra(s.extra, extraEncodingCBOR)
+	if len(s.Links) > 0 {
+		n++
+	}
 	if s.Avatar.HasVal() {
 		n++
 	}
@@ -195,6 +200,18 @@ func (s *ActorProfile) AppendCBOR(buf []byte) ([]byte, error) {
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
 		buf = append(buf, cborKey_ActorProfile_dollar_type...)
 		buf = cbor.AppendText(buf, "app.bsky.actor.profile")
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "links", buf)
+		if len(s.Links) > 0 {
+			buf = append(buf, cborKey_ActorProfile_links...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Links)))
+			for _, item := range s.Links {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "avatar", buf)
 		if s.Avatar.HasVal() {
 			buf = append(buf, cborKey_ActorProfile_avatar...)
@@ -294,6 +311,17 @@ func (s *ActorProfile) AppendCBOR(buf []byte) ([]byte, error) {
 	} else {
 		buf = append(buf, cborKey_ActorProfile_dollar_type...)
 		buf = cbor.AppendText(buf, "app.bsky.actor.profile")
+		if len(s.Links) > 0 {
+			buf = append(buf, cborKey_ActorProfile_links...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Links)))
+			for _, item := range s.Links {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
 		if s.Avatar.HasVal() {
 			buf = append(buf, cborKey_ActorProfile_avatar...)
 			{
@@ -418,6 +446,24 @@ func (s *ActorProfile) UnmarshalCBORAt(data []byte, pos int) (int, error) {
 				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
 				if err != nil {
 					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "links" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Links = make([]comatproto.RepoStrongRef, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Links[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
 				}
 			} else {
 				valueStart := pos
@@ -622,6 +668,7 @@ var (
 	jsonKey_ActorProfile_displayName          = []byte("\"displayName\":")
 	jsonKey_ActorProfile_joinedViaStarterPack = []byte("\"joinedViaStarterPack\":")
 	jsonKey_ActorProfile_labels               = []byte("\"labels\":")
+	jsonKey_ActorProfile_links                = []byte("\"links\":")
 	jsonKey_ActorProfile_pinnedPost           = []byte("\"pinnedPost\":")
 	jsonKey_ActorProfile_pronouns             = []byte("\"pronouns\":")
 	jsonKey_ActorProfile_website              = []byte("\"website\":")
@@ -730,6 +777,25 @@ func (s *ActorProfile) AppendJSON(buf []byte) ([]byte, error) {
 				}
 			}
 		}
+		first = false
+	}
+	if len(s.Links) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ActorProfile_links...)
+		buf = append(buf, '[')
+		for i, item := range s.Links {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
 		first = false
 	}
 	if s.PinnedPost.HasVal() {
@@ -907,6 +973,33 @@ func (s *ActorProfile) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 					return 0, err
 				}
 				s.Labels = gt.Some(v)
+			}
+		case "links":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Links = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.RepoStrongRef
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Links = append(s.Links, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
 			}
 		case "pinnedPost":
 			if cbor.IsJSONNull(data, pos) {

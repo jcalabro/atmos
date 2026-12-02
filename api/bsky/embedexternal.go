@@ -3,6 +3,8 @@
 package bsky
 
 import (
+	"encoding/json"
+	"fmt"
 	comatproto "github.com/jcalabro/atmos/api/comatproto"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
 	"github.com/jcalabro/atmos/cbor"
@@ -933,15 +935,200 @@ func (s *EmbedExternal) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 
 // EmbedExternal_View is a "view" in the app.bsky.embed.external schema.
 type EmbedExternal_View struct {
-	LexiconTypeID string                     `json:"$type,omitempty"`
-	External      EmbedExternal_ViewExternal `json:"external"`
+	LexiconTypeID string                             `json:"$type,omitempty"`
+	Data          gt.Option[EmbedExternal_View_Data] `json:"data,omitzero"` // Hydrated modality-specific data for the external embed, when available.
+	External      EmbedExternal_ViewExternal         `json:"external"`
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
 }
 
+// EmbedExternal_View_Data is a union type.
+type EmbedExternal_View_Data struct {
+	EmbedExternal_ViewArticle            gt.Ref[EmbedExternal_ViewArticle]
+	EmbedExternal_ViewArticlePublication gt.Ref[EmbedExternal_ViewArticlePublication]
+	EmbedExternal_ViewGallery            gt.Ref[EmbedExternal_ViewGallery]
+	EmbedExternal_ViewLivestream         gt.Ref[EmbedExternal_ViewLivestream]
+	Unknown                              gt.Ref[lextypes.UnknownUnionVariant]
+}
+
+func (u EmbedExternal_View_Data) MarshalJSON() ([]byte, error) {
+	return u.AppendJSON(make([]byte, 0, 256))
+}
+
+func (u EmbedExternal_View_Data) AppendJSON(buf []byte) ([]byte, error) {
+	if u.EmbedExternal_ViewArticle.HasVal() {
+		v := *u.EmbedExternal_ViewArticle.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewArticle"
+		return v.AppendJSON(buf)
+	}
+	if u.EmbedExternal_ViewArticlePublication.HasVal() {
+		v := *u.EmbedExternal_ViewArticlePublication.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewArticlePublication"
+		return v.AppendJSON(buf)
+	}
+	if u.EmbedExternal_ViewGallery.HasVal() {
+		v := *u.EmbedExternal_ViewGallery.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewGallery"
+		return v.AppendJSON(buf)
+	}
+	if u.EmbedExternal_ViewLivestream.HasVal() {
+		v := *u.EmbedExternal_ViewLivestream.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewLivestream"
+		return v.AppendJSON(buf)
+	}
+	if u.Unknown.HasVal() {
+		return append(buf, u.Unknown.Val().Raw...), nil
+	}
+	return nil, fmt.Errorf("cannot marshal empty union EmbedExternal_View_Data")
+}
+
+func (u *EmbedExternal_View_Data) UnmarshalJSON(data []byte) error {
+	_, err := u.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (u *EmbedExternal_View_Data) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	endPos, err := cbor.SkipJSONValue(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	typ, err := cbor.PeekJSONType(data[pos:endPos])
+	if err != nil {
+		return 0, err
+	}
+	switch typ {
+	case "app.bsky.embed.external#viewArticle":
+		var v EmbedExternal_ViewArticle
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewArticle = gt.SomeRef(v)
+		return endPos, nil
+	case "app.bsky.embed.external#viewArticlePublication":
+		var v EmbedExternal_ViewArticlePublication
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewArticlePublication = gt.SomeRef(v)
+		return endPos, nil
+	case "app.bsky.embed.external#viewGallery":
+		var v EmbedExternal_ViewGallery
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewGallery = gt.SomeRef(v)
+		return endPos, nil
+	case "app.bsky.embed.external#viewLivestream":
+		var v EmbedExternal_ViewLivestream
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewLivestream = gt.SomeRef(v)
+		return endPos, nil
+	default:
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		return endPos, nil
+	}
+}
+
+func (u EmbedExternal_View_Data) MarshalCBOR() ([]byte, error) {
+	return u.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (u EmbedExternal_View_Data) AppendCBOR(buf []byte) ([]byte, error) {
+	if u.EmbedExternal_ViewArticle.HasVal() {
+		v := *u.EmbedExternal_ViewArticle.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewArticle"
+		return v.AppendCBOR(buf)
+	}
+	if u.EmbedExternal_ViewArticlePublication.HasVal() {
+		v := *u.EmbedExternal_ViewArticlePublication.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewArticlePublication"
+		return v.AppendCBOR(buf)
+	}
+	if u.EmbedExternal_ViewGallery.HasVal() {
+		v := *u.EmbedExternal_ViewGallery.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewGallery"
+		return v.AppendCBOR(buf)
+	}
+	if u.EmbedExternal_ViewLivestream.HasVal() {
+		v := *u.EmbedExternal_ViewLivestream.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewLivestream"
+		return v.AppendCBOR(buf)
+	}
+	if u.Unknown.HasVal() {
+		return append(buf, u.Unknown.Val().RawCBOR...), nil
+	}
+	return nil, fmt.Errorf("cannot marshal empty union EmbedExternal_View_Data")
+}
+
+func (u *EmbedExternal_View_Data) UnmarshalCBOR(data []byte) error {
+	pos, err := u.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (u *EmbedExternal_View_Data) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	typ, err := cbor.PeekTypeAt(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	switch typ {
+	case "app.bsky.embed.external#viewArticle":
+		var v EmbedExternal_ViewArticle
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewArticle = gt.SomeRef(v)
+		return pos, nil
+	case "app.bsky.embed.external#viewArticlePublication":
+		var v EmbedExternal_ViewArticlePublication
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewArticlePublication = gt.SomeRef(v)
+		return pos, nil
+	case "app.bsky.embed.external#viewGallery":
+		var v EmbedExternal_ViewGallery
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewGallery = gt.SomeRef(v)
+		return pos, nil
+	case "app.bsky.embed.external#viewLivestream":
+		var v EmbedExternal_ViewLivestream
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewLivestream = gt.SomeRef(v)
+		return pos, nil
+	default:
+		startPos := pos
+		pos, err = cbor.SkipValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		raw := make([]byte, pos-startPos)
+		copy(raw, data[startPos:pos])
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, RawCBOR: raw})
+		return pos, nil
+	}
+}
+
 // Precomputed CBOR key tokens for EmbedExternal_View.
 var (
+	cborKey_EmbedExternal_View_data        = cbor.AppendTextKey(nil, "data")
 	cborKey_EmbedExternal_View_dollar_type = cbor.AppendTextKey(nil, "$type")
 	cborKey_EmbedExternal_View_external    = cbor.AppendTextKey(nil, "external")
 )
@@ -952,12 +1139,29 @@ func (s *EmbedExternal_View) MarshalCBOR() ([]byte, error) {
 
 func (s *EmbedExternal_View) AppendCBOR(buf []byte) ([]byte, error) {
 	n := 1 + countExtra(s.extra, extraEncodingCBOR)
+	if s.Data.HasVal() {
+		n++
+	}
 	if s.LexiconTypeID != "" {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
 	if len(s.extra) > 0 {
 		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "data", buf)
+		if s.Data.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_View_data...)
+			{
+				v := s.Data.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
 		if s.LexiconTypeID != "" {
 			buf = append(buf, cborKey_EmbedExternal_View_dollar_type...)
@@ -974,6 +1178,19 @@ func (s *EmbedExternal_View) AppendCBOR(buf []byte) ([]byte, error) {
 		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
+		if s.Data.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_View_data...)
+			{
+				v := s.Data.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
 		if s.LexiconTypeID != "" {
 			buf = append(buf, cborKey_EmbedExternal_View_dollar_type...)
 			buf = cbor.AppendText(buf, s.LexiconTypeID)
@@ -1020,6 +1237,26 @@ func (s *EmbedExternal_View) UnmarshalCBORAt(data []byte, pos int) (int, error) 
 		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
+		case 4:
+			if string(data[keyStart:keyEnd]) == "data" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v EmbedExternal_View_Data
+					pos, err = v.UnmarshalCBORAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Data = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 5:
 			if string(data[keyStart:keyEnd]) == "$type" {
 				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
@@ -1063,6 +1300,7 @@ func (s *EmbedExternal_View) UnmarshalCBORAt(data []byte, pos int) (int, error) 
 // Precomputed JSON key tokens for EmbedExternal_View.
 var (
 	jsonKey_EmbedExternal_View_dollar_type = []byte("\"$type\":")
+	jsonKey_EmbedExternal_View_data        = []byte("\"data\":")
 	jsonKey_EmbedExternal_View_external    = []byte("\"external\":")
 )
 
@@ -1079,6 +1317,23 @@ func (s *EmbedExternal_View) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_EmbedExternal_View_dollar_type...)
 		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if s.Data.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_View_data...)
+		{
+			v := s.Data.Val()
+			{
+				var err error
+				buf, err = v.AppendJSON(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
 		first = false
 	}
 	if !first {
@@ -1138,10 +1393,3452 @@ func (s *EmbedExternal_View) UnmarshalJSONAt(data []byte, pos int) (int, error) 
 			if err != nil {
 				return 0, err
 			}
+		case "data":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v EmbedExternal_View_Data
+				pos, err = v.UnmarshalJSONAt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Data = gt.Some(v)
+			}
 		case "external":
 			pos, err = s.External.UnmarshalJSONAt(data, pos)
 			if err != nil {
 				return 0, err
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
+// EmbedExternal_ViewArticle is a "viewArticle" in the app.bsky.embed.external schema.
+type EmbedExternal_ViewArticle struct {
+	LexiconTypeID      string                                          `json:"$type,omitempty"`
+	AssociatedProfiles []ActorDefs_ProfileViewBasic                    `json:"associatedProfiles,omitempty"`
+	AssociatedRefs     []comatproto.RepoStrongRef                      `json:"associatedRefs,omitempty"`
+	CreatedAt          gt.Option[string]                               `json:"createdAt,omitzero"`
+	Description        string                                          `json:"description"`
+	Image              gt.Option[string]                               `json:"image,omitzero"`
+	Labels             []comatproto.LabelDefs_Label                    `json:"labels,omitempty"`
+	LikeCount          gt.Option[int64]                                `json:"likeCount,omitzero"`
+	Likers             []ActorDefs_ProfileViewBasic                    `json:"likers,omitempty"`    // Available profile previews. Selected deterministically by DID; not a ranking. Deprecated: use vie...
+	ProviderId         gt.Option[string]                               `json:"providerId,omitzero"` // Best-effort provider domain for cosmetic attribution, such as pckt.blog. Not verified provenance.
+	Publisher          gt.Option[EmbedExternal_ViewArticlePublication] `json:"publisher,omitzero"`
+	ReadingTime        gt.Option[int64]                                `json:"readingTime,omitzero"`
+	Title              string                                          `json:"title"`
+	UpdatedAt          gt.Option[string]                               `json:"updatedAt,omitzero"`
+	URI                string                                          `json:"uri"`
+	Viewer             gt.Option[EmbedExternal_ViewArticleViewerState] `json:"viewer,omitzero"`
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// Precomputed CBOR key tokens for EmbedExternal_ViewArticle.
+var (
+	cborKey_EmbedExternal_ViewArticle_uri                = cbor.AppendTextKey(nil, "uri")
+	cborKey_EmbedExternal_ViewArticle_dollar_type        = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedExternal_ViewArticle_image              = cbor.AppendTextKey(nil, "image")
+	cborKey_EmbedExternal_ViewArticle_title              = cbor.AppendTextKey(nil, "title")
+	cborKey_EmbedExternal_ViewArticle_labels             = cbor.AppendTextKey(nil, "labels")
+	cborKey_EmbedExternal_ViewArticle_likers             = cbor.AppendTextKey(nil, "likers")
+	cborKey_EmbedExternal_ViewArticle_viewer             = cbor.AppendTextKey(nil, "viewer")
+	cborKey_EmbedExternal_ViewArticle_createdAt          = cbor.AppendTextKey(nil, "createdAt")
+	cborKey_EmbedExternal_ViewArticle_likeCount          = cbor.AppendTextKey(nil, "likeCount")
+	cborKey_EmbedExternal_ViewArticle_publisher          = cbor.AppendTextKey(nil, "publisher")
+	cborKey_EmbedExternal_ViewArticle_updatedAt          = cbor.AppendTextKey(nil, "updatedAt")
+	cborKey_EmbedExternal_ViewArticle_providerId         = cbor.AppendTextKey(nil, "providerId")
+	cborKey_EmbedExternal_ViewArticle_description        = cbor.AppendTextKey(nil, "description")
+	cborKey_EmbedExternal_ViewArticle_readingTime        = cbor.AppendTextKey(nil, "readingTime")
+	cborKey_EmbedExternal_ViewArticle_associatedRefs     = cbor.AppendTextKey(nil, "associatedRefs")
+	cborKey_EmbedExternal_ViewArticle_associatedProfiles = cbor.AppendTextKey(nil, "associatedProfiles")
+)
+
+func (s *EmbedExternal_ViewArticle) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewArticle) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 3 + countExtra(s.extra, extraEncodingCBOR)
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.Image.HasVal() {
+		n++
+	}
+	if len(s.Labels) > 0 {
+		n++
+	}
+	if len(s.Likers) > 0 {
+		n++
+	}
+	if s.Viewer.HasVal() {
+		n++
+	}
+	if s.CreatedAt.HasVal() {
+		n++
+	}
+	if s.LikeCount.HasVal() {
+		n++
+	}
+	if s.Publisher.HasVal() {
+		n++
+	}
+	if s.UpdatedAt.HasVal() {
+		n++
+	}
+	if s.ProviderId.HasVal() {
+		n++
+	}
+	if s.ReadingTime.HasVal() {
+		n++
+	}
+	if len(s.AssociatedRefs) > 0 {
+		n++
+	}
+	if len(s.AssociatedProfiles) > 0 {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "uri", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewArticle_uri...)
+		buf = cbor.AppendText(buf, s.URI)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "image", buf)
+		if s.Image.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_image...)
+			buf = cbor.AppendText(buf, s.Image.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "title", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewArticle_title...)
+		buf = cbor.AppendText(buf, s.Title)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "labels", buf)
+		if len(s.Labels) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_labels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Labels)))
+			for _, item := range s.Labels {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "likers", buf)
+		if len(s.Likers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_likers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Likers)))
+			for _, item := range s.Likers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "viewer", buf)
+		if s.Viewer.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_viewer...)
+			{
+				v := s.Viewer.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "createdAt", buf)
+		if s.CreatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_createdAt...)
+			buf = cbor.AppendText(buf, s.CreatedAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "likeCount", buf)
+		if s.LikeCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_likeCount...)
+			buf = cbor.AppendInt(buf, s.LikeCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "publisher", buf)
+		if s.Publisher.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_publisher...)
+			{
+				v := s.Publisher.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "updatedAt", buf)
+		if s.UpdatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_updatedAt...)
+			buf = cbor.AppendText(buf, s.UpdatedAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "providerId", buf)
+		if s.ProviderId.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_providerId...)
+			buf = cbor.AppendText(buf, s.ProviderId.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "description", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewArticle_description...)
+		buf = cbor.AppendText(buf, s.Description)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "readingTime", buf)
+		if s.ReadingTime.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_readingTime...)
+			buf = cbor.AppendInt(buf, s.ReadingTime.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "associatedRefs", buf)
+		if len(s.AssociatedRefs) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_associatedRefs...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedRefs)))
+			for _, item := range s.AssociatedRefs {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "associatedProfiles", buf)
+		if len(s.AssociatedProfiles) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_associatedProfiles...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedProfiles)))
+			for _, item := range s.AssociatedProfiles {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		buf = append(buf, cborKey_EmbedExternal_ViewArticle_uri...)
+		buf = cbor.AppendText(buf, s.URI)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		if s.Image.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_image...)
+			buf = cbor.AppendText(buf, s.Image.Val())
+		}
+		buf = append(buf, cborKey_EmbedExternal_ViewArticle_title...)
+		buf = cbor.AppendText(buf, s.Title)
+		if len(s.Labels) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_labels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Labels)))
+			for _, item := range s.Labels {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if len(s.Likers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_likers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Likers)))
+			for _, item := range s.Likers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if s.Viewer.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_viewer...)
+			{
+				v := s.Viewer.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		if s.CreatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_createdAt...)
+			buf = cbor.AppendText(buf, s.CreatedAt.Val())
+		}
+		if s.LikeCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_likeCount...)
+			buf = cbor.AppendInt(buf, s.LikeCount.Val())
+		}
+		if s.Publisher.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_publisher...)
+			{
+				v := s.Publisher.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		if s.UpdatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_updatedAt...)
+			buf = cbor.AppendText(buf, s.UpdatedAt.Val())
+		}
+		if s.ProviderId.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_providerId...)
+			buf = cbor.AppendText(buf, s.ProviderId.Val())
+		}
+		buf = append(buf, cborKey_EmbedExternal_ViewArticle_description...)
+		buf = cbor.AppendText(buf, s.Description)
+		if s.ReadingTime.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_readingTime...)
+			buf = cbor.AppendInt(buf, s.ReadingTime.Val())
+		}
+		if len(s.AssociatedRefs) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_associatedRefs...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedRefs)))
+			for _, item := range s.AssociatedRefs {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if len(s.AssociatedProfiles) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticle_associatedProfiles...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedProfiles)))
+			for _, item := range s.AssociatedProfiles {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewArticle) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *EmbedExternal_ViewArticle) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 3:
+			if string(data[keyStart:keyEnd]) == "uri" {
+				s.URI, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "image" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Image = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "title" {
+				s.Title, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 6:
+			if string(data[keyStart:keyEnd]) == "labels" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Labels = make([]comatproto.LabelDefs_Label, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Labels[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else if string(data[keyStart:keyEnd]) == "likers" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Likers = make([]ActorDefs_ProfileViewBasic, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Likers[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else if string(data[keyStart:keyEnd]) == "viewer" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v EmbedExternal_ViewArticleViewerState
+					pos, err = v.UnmarshalCBORAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Viewer = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 9:
+			if string(data[keyStart:keyEnd]) == "createdAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.CreatedAt = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "likeCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.LikeCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "publisher" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v EmbedExternal_ViewArticlePublication
+					pos, err = v.UnmarshalCBORAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Publisher = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "updatedAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.UpdatedAt = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 10:
+			if string(data[keyStart:keyEnd]) == "providerId" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ProviderId = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "description" {
+				s.Description, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "readingTime" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ReadingTime = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 14:
+			if string(data[keyStart:keyEnd]) == "associatedRefs" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.AssociatedRefs = make([]comatproto.RepoStrongRef, arrLen)
+					for idx := range arrLen {
+						pos, err = s.AssociatedRefs[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 18:
+			if string(data[keyStart:keyEnd]) == "associatedProfiles" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.AssociatedProfiles = make([]ActorDefs_ProfileViewBasic, arrLen)
+					for idx := range arrLen {
+						pos, err = s.AssociatedProfiles[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for EmbedExternal_ViewArticle.
+var (
+	jsonKey_EmbedExternal_ViewArticle_dollar_type        = []byte("\"$type\":")
+	jsonKey_EmbedExternal_ViewArticle_associatedProfiles = []byte("\"associatedProfiles\":")
+	jsonKey_EmbedExternal_ViewArticle_associatedRefs     = []byte("\"associatedRefs\":")
+	jsonKey_EmbedExternal_ViewArticle_createdAt          = []byte("\"createdAt\":")
+	jsonKey_EmbedExternal_ViewArticle_description        = []byte("\"description\":")
+	jsonKey_EmbedExternal_ViewArticle_image              = []byte("\"image\":")
+	jsonKey_EmbedExternal_ViewArticle_labels             = []byte("\"labels\":")
+	jsonKey_EmbedExternal_ViewArticle_likeCount          = []byte("\"likeCount\":")
+	jsonKey_EmbedExternal_ViewArticle_likers             = []byte("\"likers\":")
+	jsonKey_EmbedExternal_ViewArticle_providerId         = []byte("\"providerId\":")
+	jsonKey_EmbedExternal_ViewArticle_publisher          = []byte("\"publisher\":")
+	jsonKey_EmbedExternal_ViewArticle_readingTime        = []byte("\"readingTime\":")
+	jsonKey_EmbedExternal_ViewArticle_title              = []byte("\"title\":")
+	jsonKey_EmbedExternal_ViewArticle_updatedAt          = []byte("\"updatedAt\":")
+	jsonKey_EmbedExternal_ViewArticle_uri                = []byte("\"uri\":")
+	jsonKey_EmbedExternal_ViewArticle_viewer             = []byte("\"viewer\":")
+)
+
+func (s *EmbedExternal_ViewArticle) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewArticle) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if len(s.AssociatedProfiles) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_associatedProfiles...)
+		buf = append(buf, '[')
+		for i, item := range s.AssociatedProfiles {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if len(s.AssociatedRefs) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_associatedRefs...)
+		buf = append(buf, '[')
+		for i, item := range s.AssociatedRefs {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.CreatedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_createdAt...)
+		buf = cbor.AppendJSONString(buf, s.CreatedAt.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewArticle_description...)
+	buf = cbor.AppendJSONString(buf, s.Description)
+	first = false
+	if s.Image.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_image...)
+		buf = cbor.AppendJSONString(buf, s.Image.Val())
+		first = false
+	}
+	if len(s.Labels) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_labels...)
+		buf = append(buf, '[')
+		for i, item := range s.Labels {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.LikeCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_likeCount...)
+		buf = cbor.AppendJSONInt(buf, s.LikeCount.Val())
+		first = false
+	}
+	if len(s.Likers) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_likers...)
+		buf = append(buf, '[')
+		for i, item := range s.Likers {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.ProviderId.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_providerId...)
+		buf = cbor.AppendJSONString(buf, s.ProviderId.Val())
+		first = false
+	}
+	if s.Publisher.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_publisher...)
+		{
+			v := s.Publisher.Val()
+			{
+				var err error
+				buf, err = v.AppendJSON(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		first = false
+	}
+	if s.ReadingTime.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_readingTime...)
+		buf = cbor.AppendJSONInt(buf, s.ReadingTime.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewArticle_title...)
+	buf = cbor.AppendJSONString(buf, s.Title)
+	first = false
+	if s.UpdatedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_updatedAt...)
+		buf = cbor.AppendJSONString(buf, s.UpdatedAt.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewArticle_uri...)
+	buf = cbor.AppendJSONString(buf, s.URI)
+	first = false
+	if s.Viewer.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticle_viewer...)
+		{
+			v := s.Viewer.Val()
+			{
+				var err error
+				buf, err = v.AppendJSON(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		first = false
+	}
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewArticle) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *EmbedExternal_ViewArticle) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "associatedProfiles":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AssociatedProfiles = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileViewBasic
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AssociatedProfiles = append(s.AssociatedProfiles, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "associatedRefs":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AssociatedRefs = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.RepoStrongRef
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AssociatedRefs = append(s.AssociatedRefs, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "createdAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.CreatedAt = gt.Some(v)
+			}
+		case "description":
+			s.Description, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "image":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Image = gt.Some(v)
+			}
+		case "labels":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Labels = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.LabelDefs_Label
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Labels = append(s.Labels, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "likeCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.LikeCount = gt.Some(v)
+			}
+		case "likers":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Likers = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileViewBasic
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Likers = append(s.Likers, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "providerId":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ProviderId = gt.Some(v)
+			}
+		case "publisher":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v EmbedExternal_ViewArticlePublication
+				pos, err = v.UnmarshalJSONAt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Publisher = gt.Some(v)
+			}
+		case "readingTime":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ReadingTime = gt.Some(v)
+			}
+		case "title":
+			s.Title, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "updatedAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.UpdatedAt = gt.Some(v)
+			}
+		case "uri":
+			s.URI, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "viewer":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v EmbedExternal_ViewArticleViewerState
+				pos, err = v.UnmarshalJSONAt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Viewer = gt.Some(v)
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
+// EmbedExternal_ViewArticlePublication is a "viewArticlePublication" in the app.bsky.embed.external schema.
+type EmbedExternal_ViewArticlePublication struct {
+	LexiconTypeID      string                                                     `json:"$type,omitempty"`
+	AssociatedProfiles []ActorDefs_ProfileViewBasic                               `json:"associatedProfiles,omitempty"`
+	AssociatedRefs     []comatproto.RepoStrongRef                                 `json:"associatedRefs,omitempty"`
+	CreatedAt          gt.Option[string]                                          `json:"createdAt,omitzero"`
+	Description        string                                                     `json:"description"`
+	Image              gt.Option[string]                                          `json:"image,omitzero"`
+	Labels             []comatproto.LabelDefs_Label                               `json:"labels,omitempty"`
+	Logo               gt.Option[string]                                          `json:"logo,omitzero"`
+	ProviderId         gt.Option[string]                                          `json:"providerId,omitzero"`   // Best-effort provider domain for cosmetic attribution, such as pckt.blog. Not verified provenance.
+	Subscribers        []ActorDefs_ProfileViewBasic                               `json:"subscribers,omitempty"` // Available profile previews. Selected deterministically by DID; not a ranking.
+	SubscriptionCount  gt.Option[int64]                                           `json:"subscriptionCount,omitzero"`
+	Theme              gt.Option[EmbedExternal_ViewArticlePublicationTheme]       `json:"theme,omitzero"`
+	Title              string                                                     `json:"title"`
+	UpdatedAt          gt.Option[string]                                          `json:"updatedAt,omitzero"`
+	URI                string                                                     `json:"uri"`
+	Viewer             gt.Option[EmbedExternal_ViewArticlePublicationViewerState] `json:"viewer,omitzero"`
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// Precomputed CBOR key tokens for EmbedExternal_ViewArticlePublication.
+var (
+	cborKey_EmbedExternal_ViewArticlePublication_uri                = cbor.AppendTextKey(nil, "uri")
+	cborKey_EmbedExternal_ViewArticlePublication_logo               = cbor.AppendTextKey(nil, "logo")
+	cborKey_EmbedExternal_ViewArticlePublication_dollar_type        = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedExternal_ViewArticlePublication_image              = cbor.AppendTextKey(nil, "image")
+	cborKey_EmbedExternal_ViewArticlePublication_theme              = cbor.AppendTextKey(nil, "theme")
+	cborKey_EmbedExternal_ViewArticlePublication_title              = cbor.AppendTextKey(nil, "title")
+	cborKey_EmbedExternal_ViewArticlePublication_labels             = cbor.AppendTextKey(nil, "labels")
+	cborKey_EmbedExternal_ViewArticlePublication_viewer             = cbor.AppendTextKey(nil, "viewer")
+	cborKey_EmbedExternal_ViewArticlePublication_createdAt          = cbor.AppendTextKey(nil, "createdAt")
+	cborKey_EmbedExternal_ViewArticlePublication_updatedAt          = cbor.AppendTextKey(nil, "updatedAt")
+	cborKey_EmbedExternal_ViewArticlePublication_providerId         = cbor.AppendTextKey(nil, "providerId")
+	cborKey_EmbedExternal_ViewArticlePublication_description        = cbor.AppendTextKey(nil, "description")
+	cborKey_EmbedExternal_ViewArticlePublication_subscribers        = cbor.AppendTextKey(nil, "subscribers")
+	cborKey_EmbedExternal_ViewArticlePublication_associatedRefs     = cbor.AppendTextKey(nil, "associatedRefs")
+	cborKey_EmbedExternal_ViewArticlePublication_subscriptionCount  = cbor.AppendTextKey(nil, "subscriptionCount")
+	cborKey_EmbedExternal_ViewArticlePublication_associatedProfiles = cbor.AppendTextKey(nil, "associatedProfiles")
+)
+
+func (s *EmbedExternal_ViewArticlePublication) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewArticlePublication) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 3 + countExtra(s.extra, extraEncodingCBOR)
+	if s.Logo.HasVal() {
+		n++
+	}
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.Image.HasVal() {
+		n++
+	}
+	if s.Theme.HasVal() {
+		n++
+	}
+	if len(s.Labels) > 0 {
+		n++
+	}
+	if s.Viewer.HasVal() {
+		n++
+	}
+	if s.CreatedAt.HasVal() {
+		n++
+	}
+	if s.UpdatedAt.HasVal() {
+		n++
+	}
+	if s.ProviderId.HasVal() {
+		n++
+	}
+	if len(s.Subscribers) > 0 {
+		n++
+	}
+	if len(s.AssociatedRefs) > 0 {
+		n++
+	}
+	if s.SubscriptionCount.HasVal() {
+		n++
+	}
+	if len(s.AssociatedProfiles) > 0 {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "uri", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_uri...)
+		buf = cbor.AppendText(buf, s.URI)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "logo", buf)
+		if s.Logo.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_logo...)
+			buf = cbor.AppendText(buf, s.Logo.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "image", buf)
+		if s.Image.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_image...)
+			buf = cbor.AppendText(buf, s.Image.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "theme", buf)
+		if s.Theme.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_theme...)
+			{
+				v := s.Theme.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "title", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_title...)
+		buf = cbor.AppendText(buf, s.Title)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "labels", buf)
+		if len(s.Labels) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_labels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Labels)))
+			for _, item := range s.Labels {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "viewer", buf)
+		if s.Viewer.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_viewer...)
+			{
+				v := s.Viewer.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "createdAt", buf)
+		if s.CreatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_createdAt...)
+			buf = cbor.AppendText(buf, s.CreatedAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "updatedAt", buf)
+		if s.UpdatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_updatedAt...)
+			buf = cbor.AppendText(buf, s.UpdatedAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "providerId", buf)
+		if s.ProviderId.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_providerId...)
+			buf = cbor.AppendText(buf, s.ProviderId.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "description", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_description...)
+		buf = cbor.AppendText(buf, s.Description)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "subscribers", buf)
+		if len(s.Subscribers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_subscribers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Subscribers)))
+			for _, item := range s.Subscribers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "associatedRefs", buf)
+		if len(s.AssociatedRefs) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_associatedRefs...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedRefs)))
+			for _, item := range s.AssociatedRefs {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "subscriptionCount", buf)
+		if s.SubscriptionCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_subscriptionCount...)
+			buf = cbor.AppendInt(buf, s.SubscriptionCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "associatedProfiles", buf)
+		if len(s.AssociatedProfiles) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_associatedProfiles...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedProfiles)))
+			for _, item := range s.AssociatedProfiles {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_uri...)
+		buf = cbor.AppendText(buf, s.URI)
+		if s.Logo.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_logo...)
+			buf = cbor.AppendText(buf, s.Logo.Val())
+		}
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		if s.Image.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_image...)
+			buf = cbor.AppendText(buf, s.Image.Val())
+		}
+		if s.Theme.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_theme...)
+			{
+				v := s.Theme.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_title...)
+		buf = cbor.AppendText(buf, s.Title)
+		if len(s.Labels) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_labels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Labels)))
+			for _, item := range s.Labels {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if s.Viewer.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_viewer...)
+			{
+				v := s.Viewer.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		if s.CreatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_createdAt...)
+			buf = cbor.AppendText(buf, s.CreatedAt.Val())
+		}
+		if s.UpdatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_updatedAt...)
+			buf = cbor.AppendText(buf, s.UpdatedAt.Val())
+		}
+		if s.ProviderId.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_providerId...)
+			buf = cbor.AppendText(buf, s.ProviderId.Val())
+		}
+		buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_description...)
+		buf = cbor.AppendText(buf, s.Description)
+		if len(s.Subscribers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_subscribers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Subscribers)))
+			for _, item := range s.Subscribers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if len(s.AssociatedRefs) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_associatedRefs...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedRefs)))
+			for _, item := range s.AssociatedRefs {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if s.SubscriptionCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_subscriptionCount...)
+			buf = cbor.AppendInt(buf, s.SubscriptionCount.Val())
+		}
+		if len(s.AssociatedProfiles) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublication_associatedProfiles...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedProfiles)))
+			for _, item := range s.AssociatedProfiles {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewArticlePublication) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *EmbedExternal_ViewArticlePublication) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 3:
+			if string(data[keyStart:keyEnd]) == "uri" {
+				s.URI, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 4:
+			if string(data[keyStart:keyEnd]) == "logo" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Logo = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "image" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Image = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "theme" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v EmbedExternal_ViewArticlePublicationTheme
+					pos, err = v.UnmarshalCBORAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Theme = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "title" {
+				s.Title, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 6:
+			if string(data[keyStart:keyEnd]) == "labels" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Labels = make([]comatproto.LabelDefs_Label, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Labels[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else if string(data[keyStart:keyEnd]) == "viewer" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v EmbedExternal_ViewArticlePublicationViewerState
+					pos, err = v.UnmarshalCBORAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Viewer = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 9:
+			if string(data[keyStart:keyEnd]) == "createdAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.CreatedAt = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "updatedAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.UpdatedAt = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 10:
+			if string(data[keyStart:keyEnd]) == "providerId" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ProviderId = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "description" {
+				s.Description, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "subscribers" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Subscribers = make([]ActorDefs_ProfileViewBasic, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Subscribers[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 14:
+			if string(data[keyStart:keyEnd]) == "associatedRefs" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.AssociatedRefs = make([]comatproto.RepoStrongRef, arrLen)
+					for idx := range arrLen {
+						pos, err = s.AssociatedRefs[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 17:
+			if string(data[keyStart:keyEnd]) == "subscriptionCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.SubscriptionCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 18:
+			if string(data[keyStart:keyEnd]) == "associatedProfiles" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.AssociatedProfiles = make([]ActorDefs_ProfileViewBasic, arrLen)
+					for idx := range arrLen {
+						pos, err = s.AssociatedProfiles[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for EmbedExternal_ViewArticlePublication.
+var (
+	jsonKey_EmbedExternal_ViewArticlePublication_dollar_type        = []byte("\"$type\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_associatedProfiles = []byte("\"associatedProfiles\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_associatedRefs     = []byte("\"associatedRefs\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_createdAt          = []byte("\"createdAt\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_description        = []byte("\"description\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_image              = []byte("\"image\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_labels             = []byte("\"labels\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_logo               = []byte("\"logo\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_providerId         = []byte("\"providerId\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_subscribers        = []byte("\"subscribers\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_subscriptionCount  = []byte("\"subscriptionCount\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_theme              = []byte("\"theme\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_title              = []byte("\"title\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_updatedAt          = []byte("\"updatedAt\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_uri                = []byte("\"uri\":")
+	jsonKey_EmbedExternal_ViewArticlePublication_viewer             = []byte("\"viewer\":")
+)
+
+func (s *EmbedExternal_ViewArticlePublication) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewArticlePublication) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if len(s.AssociatedProfiles) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_associatedProfiles...)
+		buf = append(buf, '[')
+		for i, item := range s.AssociatedProfiles {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if len(s.AssociatedRefs) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_associatedRefs...)
+		buf = append(buf, '[')
+		for i, item := range s.AssociatedRefs {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.CreatedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_createdAt...)
+		buf = cbor.AppendJSONString(buf, s.CreatedAt.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_description...)
+	buf = cbor.AppendJSONString(buf, s.Description)
+	first = false
+	if s.Image.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_image...)
+		buf = cbor.AppendJSONString(buf, s.Image.Val())
+		first = false
+	}
+	if len(s.Labels) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_labels...)
+		buf = append(buf, '[')
+		for i, item := range s.Labels {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.Logo.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_logo...)
+		buf = cbor.AppendJSONString(buf, s.Logo.Val())
+		first = false
+	}
+	if s.ProviderId.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_providerId...)
+		buf = cbor.AppendJSONString(buf, s.ProviderId.Val())
+		first = false
+	}
+	if len(s.Subscribers) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_subscribers...)
+		buf = append(buf, '[')
+		for i, item := range s.Subscribers {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.SubscriptionCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_subscriptionCount...)
+		buf = cbor.AppendJSONInt(buf, s.SubscriptionCount.Val())
+		first = false
+	}
+	if s.Theme.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_theme...)
+		{
+			v := s.Theme.Val()
+			{
+				var err error
+				buf, err = v.AppendJSON(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_title...)
+	buf = cbor.AppendJSONString(buf, s.Title)
+	first = false
+	if s.UpdatedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_updatedAt...)
+		buf = cbor.AppendJSONString(buf, s.UpdatedAt.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_uri...)
+	buf = cbor.AppendJSONString(buf, s.URI)
+	first = false
+	if s.Viewer.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublication_viewer...)
+		{
+			v := s.Viewer.Val()
+			{
+				var err error
+				buf, err = v.AppendJSON(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		first = false
+	}
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewArticlePublication) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *EmbedExternal_ViewArticlePublication) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "associatedProfiles":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AssociatedProfiles = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileViewBasic
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AssociatedProfiles = append(s.AssociatedProfiles, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "associatedRefs":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AssociatedRefs = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.RepoStrongRef
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AssociatedRefs = append(s.AssociatedRefs, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "createdAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.CreatedAt = gt.Some(v)
+			}
+		case "description":
+			s.Description, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "image":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Image = gt.Some(v)
+			}
+		case "labels":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Labels = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.LabelDefs_Label
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Labels = append(s.Labels, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "logo":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Logo = gt.Some(v)
+			}
+		case "providerId":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ProviderId = gt.Some(v)
+			}
+		case "subscribers":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Subscribers = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileViewBasic
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Subscribers = append(s.Subscribers, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "subscriptionCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.SubscriptionCount = gt.Some(v)
+			}
+		case "theme":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v EmbedExternal_ViewArticlePublicationTheme
+				pos, err = v.UnmarshalJSONAt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Theme = gt.Some(v)
+			}
+		case "title":
+			s.Title, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "updatedAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.UpdatedAt = gt.Some(v)
+			}
+		case "uri":
+			s.URI, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "viewer":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v EmbedExternal_ViewArticlePublicationViewerState
+				pos, err = v.UnmarshalJSONAt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Viewer = gt.Some(v)
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
+// EmbedExternal_ViewArticlePublicationTheme is a "viewArticlePublicationTheme" in the app.bsky.embed.external schema.
+type EmbedExternal_ViewArticlePublicationTheme struct {
+	LexiconTypeID    string            `json:"$type,omitempty"`
+	Accent           gt.Option[string] `json:"accent,omitzero"`           // Hex color string, if available. Example: '#ffffff'.
+	AccentForeground gt.Option[string] `json:"accentForeground,omitzero"` // Hex color string, if available. Example: '#ffffff'.
+	Background       gt.Option[string] `json:"background,omitzero"`       // Hex color string, if available. Example: '#ffffff'.
+	Foreground       gt.Option[string] `json:"foreground,omitzero"`       // Hex color string, if available. Example: '#ffffff'.
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// Precomputed CBOR key tokens for EmbedExternal_ViewArticlePublicationTheme.
+var (
+	cborKey_EmbedExternal_ViewArticlePublicationTheme_dollar_type      = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedExternal_ViewArticlePublicationTheme_accent           = cbor.AppendTextKey(nil, "accent")
+	cborKey_EmbedExternal_ViewArticlePublicationTheme_background       = cbor.AppendTextKey(nil, "background")
+	cborKey_EmbedExternal_ViewArticlePublicationTheme_foreground       = cbor.AppendTextKey(nil, "foreground")
+	cborKey_EmbedExternal_ViewArticlePublicationTheme_accentForeground = cbor.AppendTextKey(nil, "accentForeground")
+)
+
+func (s *EmbedExternal_ViewArticlePublicationTheme) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewArticlePublicationTheme) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 0 + countExtra(s.extra, extraEncodingCBOR)
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.Accent.HasVal() {
+		n++
+	}
+	if s.Background.HasVal() {
+		n++
+	}
+	if s.Foreground.HasVal() {
+		n++
+	}
+	if s.AccentForeground.HasVal() {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationTheme_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "accent", buf)
+		if s.Accent.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationTheme_accent...)
+			buf = cbor.AppendText(buf, s.Accent.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "background", buf)
+		if s.Background.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationTheme_background...)
+			buf = cbor.AppendText(buf, s.Background.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "foreground", buf)
+		if s.Foreground.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationTheme_foreground...)
+			buf = cbor.AppendText(buf, s.Foreground.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "accentForeground", buf)
+		if s.AccentForeground.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationTheme_accentForeground...)
+			buf = cbor.AppendText(buf, s.AccentForeground.Val())
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationTheme_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		if s.Accent.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationTheme_accent...)
+			buf = cbor.AppendText(buf, s.Accent.Val())
+		}
+		if s.Background.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationTheme_background...)
+			buf = cbor.AppendText(buf, s.Background.Val())
+		}
+		if s.Foreground.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationTheme_foreground...)
+			buf = cbor.AppendText(buf, s.Foreground.Val())
+		}
+		if s.AccentForeground.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationTheme_accentForeground...)
+			buf = cbor.AppendText(buf, s.AccentForeground.Val())
+		}
+	}
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewArticlePublicationTheme) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *EmbedExternal_ViewArticlePublicationTheme) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 6:
+			if string(data[keyStart:keyEnd]) == "accent" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Accent = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 10:
+			if string(data[keyStart:keyEnd]) == "background" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Background = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "foreground" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Foreground = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 16:
+			if string(data[keyStart:keyEnd]) == "accentForeground" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AccentForeground = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for EmbedExternal_ViewArticlePublicationTheme.
+var (
+	jsonKey_EmbedExternal_ViewArticlePublicationTheme_dollar_type      = []byte("\"$type\":")
+	jsonKey_EmbedExternal_ViewArticlePublicationTheme_accent           = []byte("\"accent\":")
+	jsonKey_EmbedExternal_ViewArticlePublicationTheme_accentForeground = []byte("\"accentForeground\":")
+	jsonKey_EmbedExternal_ViewArticlePublicationTheme_background       = []byte("\"background\":")
+	jsonKey_EmbedExternal_ViewArticlePublicationTheme_foreground       = []byte("\"foreground\":")
+)
+
+func (s *EmbedExternal_ViewArticlePublicationTheme) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewArticlePublicationTheme) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublicationTheme_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if s.Accent.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublicationTheme_accent...)
+		buf = cbor.AppendJSONString(buf, s.Accent.Val())
+		first = false
+	}
+	if s.AccentForeground.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublicationTheme_accentForeground...)
+		buf = cbor.AppendJSONString(buf, s.AccentForeground.Val())
+		first = false
+	}
+	if s.Background.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublicationTheme_background...)
+		buf = cbor.AppendJSONString(buf, s.Background.Val())
+		first = false
+	}
+	if s.Foreground.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublicationTheme_foreground...)
+		buf = cbor.AppendJSONString(buf, s.Foreground.Val())
+		first = false
+	}
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewArticlePublicationTheme) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *EmbedExternal_ViewArticlePublicationTheme) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "accent":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Accent = gt.Some(v)
+			}
+		case "accentForeground":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AccentForeground = gt.Some(v)
+			}
+		case "background":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Background = gt.Some(v)
+			}
+		case "foreground":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Foreground = gt.Some(v)
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
+// EmbedExternal_ViewArticlePublicationViewerState is a "viewArticlePublicationViewerState" in the app.bsky.embed.external schema.
+//
+// Metadata about the requesting account's relationship with the subject publication. Only has meaningful content for authed requests.
+type EmbedExternal_ViewArticlePublicationViewerState struct {
+	LexiconTypeID        string                       `json:"$type,omitempty"`
+	KnownSubscriberCount gt.Option[int64]             `json:"knownSubscriberCount,omitzero"` // Total number of accounts the requesting account follows that subscribed to the subject, including...
+	KnownSubscribers     []ActorDefs_ProfileViewBasic `json:"knownSubscribers,omitempty"`    // Up to 3 accounts the requesting account follows that subscribed to the subject, newest first. Nev...
+	Subscription         gt.Option[string]            `json:"subscription,omitzero"`         // The requesting account's site.standard.graph.subscription record for this publication, if subscri...
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// Precomputed CBOR key tokens for EmbedExternal_ViewArticlePublicationViewerState.
+var (
+	cborKey_EmbedExternal_ViewArticlePublicationViewerState_dollar_type          = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedExternal_ViewArticlePublicationViewerState_subscription         = cbor.AppendTextKey(nil, "subscription")
+	cborKey_EmbedExternal_ViewArticlePublicationViewerState_knownSubscribers     = cbor.AppendTextKey(nil, "knownSubscribers")
+	cborKey_EmbedExternal_ViewArticlePublicationViewerState_knownSubscriberCount = cbor.AppendTextKey(nil, "knownSubscriberCount")
+)
+
+func (s *EmbedExternal_ViewArticlePublicationViewerState) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewArticlePublicationViewerState) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 0 + countExtra(s.extra, extraEncodingCBOR)
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.Subscription.HasVal() {
+		n++
+	}
+	if len(s.KnownSubscribers) > 0 {
+		n++
+	}
+	if s.KnownSubscriberCount.HasVal() {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationViewerState_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "subscription", buf)
+		if s.Subscription.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationViewerState_subscription...)
+			buf = cbor.AppendText(buf, s.Subscription.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "knownSubscribers", buf)
+		if len(s.KnownSubscribers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationViewerState_knownSubscribers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.KnownSubscribers)))
+			for _, item := range s.KnownSubscribers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "knownSubscriberCount", buf)
+		if s.KnownSubscriberCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationViewerState_knownSubscriberCount...)
+			buf = cbor.AppendInt(buf, s.KnownSubscriberCount.Val())
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationViewerState_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		if s.Subscription.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationViewerState_subscription...)
+			buf = cbor.AppendText(buf, s.Subscription.Val())
+		}
+		if len(s.KnownSubscribers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationViewerState_knownSubscribers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.KnownSubscribers)))
+			for _, item := range s.KnownSubscribers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if s.KnownSubscriberCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticlePublicationViewerState_knownSubscriberCount...)
+			buf = cbor.AppendInt(buf, s.KnownSubscriberCount.Val())
+		}
+	}
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewArticlePublicationViewerState) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *EmbedExternal_ViewArticlePublicationViewerState) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 12:
+			if string(data[keyStart:keyEnd]) == "subscription" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Subscription = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 16:
+			if string(data[keyStart:keyEnd]) == "knownSubscribers" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.KnownSubscribers = make([]ActorDefs_ProfileViewBasic, arrLen)
+					for idx := range arrLen {
+						pos, err = s.KnownSubscribers[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 20:
+			if string(data[keyStart:keyEnd]) == "knownSubscriberCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.KnownSubscriberCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for EmbedExternal_ViewArticlePublicationViewerState.
+var (
+	jsonKey_EmbedExternal_ViewArticlePublicationViewerState_dollar_type          = []byte("\"$type\":")
+	jsonKey_EmbedExternal_ViewArticlePublicationViewerState_knownSubscriberCount = []byte("\"knownSubscriberCount\":")
+	jsonKey_EmbedExternal_ViewArticlePublicationViewerState_knownSubscribers     = []byte("\"knownSubscribers\":")
+	jsonKey_EmbedExternal_ViewArticlePublicationViewerState_subscription         = []byte("\"subscription\":")
+)
+
+func (s *EmbedExternal_ViewArticlePublicationViewerState) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewArticlePublicationViewerState) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublicationViewerState_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if s.KnownSubscriberCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublicationViewerState_knownSubscriberCount...)
+		buf = cbor.AppendJSONInt(buf, s.KnownSubscriberCount.Val())
+		first = false
+	}
+	if len(s.KnownSubscribers) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublicationViewerState_knownSubscribers...)
+		buf = append(buf, '[')
+		for i, item := range s.KnownSubscribers {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.Subscription.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticlePublicationViewerState_subscription...)
+		buf = cbor.AppendJSONString(buf, s.Subscription.Val())
+		first = false
+	}
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewArticlePublicationViewerState) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *EmbedExternal_ViewArticlePublicationViewerState) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "knownSubscriberCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.KnownSubscriberCount = gt.Some(v)
+			}
+		case "knownSubscribers":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.KnownSubscribers = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileViewBasic
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.KnownSubscribers = append(s.KnownSubscribers, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "subscription":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Subscription = gt.Some(v)
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
+// EmbedExternal_ViewArticleViewerState is a "viewArticleViewerState" in the app.bsky.embed.external schema.
+//
+// Metadata about the requesting account's relationship with the subject article. Only has meaningful content for authed requests.
+type EmbedExternal_ViewArticleViewerState struct {
+	LexiconTypeID   string                       `json:"$type,omitempty"`
+	KnownLikerCount gt.Option[int64]             `json:"knownLikerCount,omitzero"` // Total number of accounts the requesting account follows that recommended the subject, including t...
+	KnownLikers     []ActorDefs_ProfileViewBasic `json:"knownLikers,omitempty"`    // Up to 3 accounts the requesting account follows that recommended the subject, newest first. Never...
+	Like            gt.Option[string]            `json:"like,omitzero"`            // The requesting account's site.standard.graph.recommend record for this article, if recommended.
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// Precomputed CBOR key tokens for EmbedExternal_ViewArticleViewerState.
+var (
+	cborKey_EmbedExternal_ViewArticleViewerState_like            = cbor.AppendTextKey(nil, "like")
+	cborKey_EmbedExternal_ViewArticleViewerState_dollar_type     = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedExternal_ViewArticleViewerState_knownLikers     = cbor.AppendTextKey(nil, "knownLikers")
+	cborKey_EmbedExternal_ViewArticleViewerState_knownLikerCount = cbor.AppendTextKey(nil, "knownLikerCount")
+)
+
+func (s *EmbedExternal_ViewArticleViewerState) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewArticleViewerState) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 0 + countExtra(s.extra, extraEncodingCBOR)
+	if s.Like.HasVal() {
+		n++
+	}
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if len(s.KnownLikers) > 0 {
+		n++
+	}
+	if s.KnownLikerCount.HasVal() {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "like", buf)
+		if s.Like.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticleViewerState_like...)
+			buf = cbor.AppendText(buf, s.Like.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticleViewerState_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "knownLikers", buf)
+		if len(s.KnownLikers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticleViewerState_knownLikers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.KnownLikers)))
+			for _, item := range s.KnownLikers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "knownLikerCount", buf)
+		if s.KnownLikerCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticleViewerState_knownLikerCount...)
+			buf = cbor.AppendInt(buf, s.KnownLikerCount.Val())
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		if s.Like.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticleViewerState_like...)
+			buf = cbor.AppendText(buf, s.Like.Val())
+		}
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticleViewerState_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		if len(s.KnownLikers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticleViewerState_knownLikers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.KnownLikers)))
+			for _, item := range s.KnownLikers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if s.KnownLikerCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewArticleViewerState_knownLikerCount...)
+			buf = cbor.AppendInt(buf, s.KnownLikerCount.Val())
+		}
+	}
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewArticleViewerState) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *EmbedExternal_ViewArticleViewerState) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 4:
+			if string(data[keyStart:keyEnd]) == "like" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Like = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "knownLikers" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.KnownLikers = make([]ActorDefs_ProfileViewBasic, arrLen)
+					for idx := range arrLen {
+						pos, err = s.KnownLikers[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 15:
+			if string(data[keyStart:keyEnd]) == "knownLikerCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.KnownLikerCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for EmbedExternal_ViewArticleViewerState.
+var (
+	jsonKey_EmbedExternal_ViewArticleViewerState_dollar_type     = []byte("\"$type\":")
+	jsonKey_EmbedExternal_ViewArticleViewerState_knownLikerCount = []byte("\"knownLikerCount\":")
+	jsonKey_EmbedExternal_ViewArticleViewerState_knownLikers     = []byte("\"knownLikers\":")
+	jsonKey_EmbedExternal_ViewArticleViewerState_like            = []byte("\"like\":")
+)
+
+func (s *EmbedExternal_ViewArticleViewerState) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewArticleViewerState) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticleViewerState_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if s.KnownLikerCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticleViewerState_knownLikerCount...)
+		buf = cbor.AppendJSONInt(buf, s.KnownLikerCount.Val())
+		first = false
+	}
+	if len(s.KnownLikers) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticleViewerState_knownLikers...)
+		buf = append(buf, '[')
+		for i, item := range s.KnownLikers {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.Like.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewArticleViewerState_like...)
+		buf = cbor.AppendJSONString(buf, s.Like.Val())
+		first = false
+	}
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewArticleViewerState) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *EmbedExternal_ViewArticleViewerState) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "knownLikerCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.KnownLikerCount = gt.Some(v)
+			}
+		case "knownLikers":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.KnownLikers = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileViewBasic
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.KnownLikers = append(s.KnownLikers, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "like":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Like = gt.Some(v)
 			}
 		default:
 			valueStart := pos
@@ -2910,6 +6607,2914 @@ func (s *EmbedExternal_ViewExternalSourceTheme) UnmarshalJSONAt(data []byte, pos
 					return 0, err
 				}
 				s.ForegroundRGB = gt.Some(v)
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
+// EmbedExternal_ViewGallery is a "viewGallery" in the app.bsky.embed.external schema.
+type EmbedExternal_ViewGallery struct {
+	LexiconTypeID      string                                          `json:"$type,omitempty"`
+	AssociatedProfiles []ActorDefs_ProfileViewBasic                    `json:"associatedProfiles,omitempty"`
+	AssociatedRefs     []comatproto.RepoStrongRef                      `json:"associatedRefs,omitempty"`
+	CreatedAt          gt.Option[string]                               `json:"createdAt,omitzero"`
+	Description        string                                          `json:"description"`
+	Items              []EmbedExternal_ViewGallery_Items               `json:"items"` // The media items in the gallery. Each item may be of a different type, but all types must be suppo...
+	Labels             []comatproto.LabelDefs_Label                    `json:"labels,omitempty"`
+	LikeCount          gt.Option[int64]                                `json:"likeCount,omitzero"`
+	Likers             []ActorDefs_ProfileViewBasic                    `json:"likers,omitempty"`    // Available profile previews. Selected deterministically by DID; not a ranking. Deprecated: use vie...
+	PhotoCount         gt.Option[int64]                                `json:"photoCount,omitzero"` // Total number of gallery item backlinks, independent of the items included in this view.
+	ProviderId         gt.Option[string]                               `json:"providerId,omitzero"` // Best-effort provider domain for cosmetic attribution, such as grain.social. Not verified provenance.
+	Title              string                                          `json:"title"`
+	UpdatedAt          gt.Option[string]                               `json:"updatedAt,omitzero"`
+	URI                string                                          `json:"uri"`
+	Viewer             gt.Option[EmbedExternal_ViewGalleryViewerState] `json:"viewer,omitzero"`
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// EmbedExternal_ViewGallery_Items is a union type.
+type EmbedExternal_ViewGallery_Items struct {
+	EmbedExternal_ViewGalleryImage gt.Ref[EmbedExternal_ViewGalleryImage]
+	Unknown                        gt.Ref[lextypes.UnknownUnionVariant]
+}
+
+func (u EmbedExternal_ViewGallery_Items) MarshalJSON() ([]byte, error) {
+	return u.AppendJSON(make([]byte, 0, 256))
+}
+
+func (u EmbedExternal_ViewGallery_Items) AppendJSON(buf []byte) ([]byte, error) {
+	if u.EmbedExternal_ViewGalleryImage.HasVal() {
+		v := *u.EmbedExternal_ViewGalleryImage.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewGalleryImage"
+		return v.AppendJSON(buf)
+	}
+	if u.Unknown.HasVal() {
+		return append(buf, u.Unknown.Val().Raw...), nil
+	}
+	return nil, fmt.Errorf("cannot marshal empty union EmbedExternal_ViewGallery_Items")
+}
+
+func (u *EmbedExternal_ViewGallery_Items) UnmarshalJSON(data []byte) error {
+	_, err := u.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (u *EmbedExternal_ViewGallery_Items) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	endPos, err := cbor.SkipJSONValue(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	typ, err := cbor.PeekJSONType(data[pos:endPos])
+	if err != nil {
+		return 0, err
+	}
+	switch typ {
+	case "app.bsky.embed.external#viewGalleryImage":
+		var v EmbedExternal_ViewGalleryImage
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewGalleryImage = gt.SomeRef(v)
+		return endPos, nil
+	default:
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		return endPos, nil
+	}
+}
+
+func (u EmbedExternal_ViewGallery_Items) MarshalCBOR() ([]byte, error) {
+	return u.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (u EmbedExternal_ViewGallery_Items) AppendCBOR(buf []byte) ([]byte, error) {
+	if u.EmbedExternal_ViewGalleryImage.HasVal() {
+		v := *u.EmbedExternal_ViewGalleryImage.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewGalleryImage"
+		return v.AppendCBOR(buf)
+	}
+	if u.Unknown.HasVal() {
+		return append(buf, u.Unknown.Val().RawCBOR...), nil
+	}
+	return nil, fmt.Errorf("cannot marshal empty union EmbedExternal_ViewGallery_Items")
+}
+
+func (u *EmbedExternal_ViewGallery_Items) UnmarshalCBOR(data []byte) error {
+	pos, err := u.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (u *EmbedExternal_ViewGallery_Items) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	typ, err := cbor.PeekTypeAt(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	switch typ {
+	case "app.bsky.embed.external#viewGalleryImage":
+		var v EmbedExternal_ViewGalleryImage
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewGalleryImage = gt.SomeRef(v)
+		return pos, nil
+	default:
+		startPos := pos
+		pos, err = cbor.SkipValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		raw := make([]byte, pos-startPos)
+		copy(raw, data[startPos:pos])
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, RawCBOR: raw})
+		return pos, nil
+	}
+}
+
+// Precomputed CBOR key tokens for EmbedExternal_ViewGallery.
+var (
+	cborKey_EmbedExternal_ViewGallery_uri                = cbor.AppendTextKey(nil, "uri")
+	cborKey_EmbedExternal_ViewGallery_dollar_type        = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedExternal_ViewGallery_items              = cbor.AppendTextKey(nil, "items")
+	cborKey_EmbedExternal_ViewGallery_title              = cbor.AppendTextKey(nil, "title")
+	cborKey_EmbedExternal_ViewGallery_labels             = cbor.AppendTextKey(nil, "labels")
+	cborKey_EmbedExternal_ViewGallery_likers             = cbor.AppendTextKey(nil, "likers")
+	cborKey_EmbedExternal_ViewGallery_viewer             = cbor.AppendTextKey(nil, "viewer")
+	cborKey_EmbedExternal_ViewGallery_createdAt          = cbor.AppendTextKey(nil, "createdAt")
+	cborKey_EmbedExternal_ViewGallery_likeCount          = cbor.AppendTextKey(nil, "likeCount")
+	cborKey_EmbedExternal_ViewGallery_updatedAt          = cbor.AppendTextKey(nil, "updatedAt")
+	cborKey_EmbedExternal_ViewGallery_photoCount         = cbor.AppendTextKey(nil, "photoCount")
+	cborKey_EmbedExternal_ViewGallery_providerId         = cbor.AppendTextKey(nil, "providerId")
+	cborKey_EmbedExternal_ViewGallery_description        = cbor.AppendTextKey(nil, "description")
+	cborKey_EmbedExternal_ViewGallery_associatedRefs     = cbor.AppendTextKey(nil, "associatedRefs")
+	cborKey_EmbedExternal_ViewGallery_associatedProfiles = cbor.AppendTextKey(nil, "associatedProfiles")
+)
+
+func (s *EmbedExternal_ViewGallery) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewGallery) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 4 + countExtra(s.extra, extraEncodingCBOR)
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if len(s.Labels) > 0 {
+		n++
+	}
+	if len(s.Likers) > 0 {
+		n++
+	}
+	if s.Viewer.HasVal() {
+		n++
+	}
+	if s.CreatedAt.HasVal() {
+		n++
+	}
+	if s.LikeCount.HasVal() {
+		n++
+	}
+	if s.UpdatedAt.HasVal() {
+		n++
+	}
+	if s.PhotoCount.HasVal() {
+		n++
+	}
+	if s.ProviderId.HasVal() {
+		n++
+	}
+	if len(s.AssociatedRefs) > 0 {
+		n++
+	}
+	if len(s.AssociatedProfiles) > 0 {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "uri", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewGallery_uri...)
+		buf = cbor.AppendText(buf, s.URI)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "items", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewGallery_items...)
+		buf = cbor.AppendArrayHeader(buf, uint64(len(s.Items)))
+		for _, item := range s.Items {
+			var err error
+			buf, err = item.AppendCBOR(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "title", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewGallery_title...)
+		buf = cbor.AppendText(buf, s.Title)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "labels", buf)
+		if len(s.Labels) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_labels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Labels)))
+			for _, item := range s.Labels {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "likers", buf)
+		if len(s.Likers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_likers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Likers)))
+			for _, item := range s.Likers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "viewer", buf)
+		if s.Viewer.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_viewer...)
+			{
+				v := s.Viewer.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "createdAt", buf)
+		if s.CreatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_createdAt...)
+			buf = cbor.AppendText(buf, s.CreatedAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "likeCount", buf)
+		if s.LikeCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_likeCount...)
+			buf = cbor.AppendInt(buf, s.LikeCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "updatedAt", buf)
+		if s.UpdatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_updatedAt...)
+			buf = cbor.AppendText(buf, s.UpdatedAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "photoCount", buf)
+		if s.PhotoCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_photoCount...)
+			buf = cbor.AppendInt(buf, s.PhotoCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "providerId", buf)
+		if s.ProviderId.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_providerId...)
+			buf = cbor.AppendText(buf, s.ProviderId.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "description", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewGallery_description...)
+		buf = cbor.AppendText(buf, s.Description)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "associatedRefs", buf)
+		if len(s.AssociatedRefs) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_associatedRefs...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedRefs)))
+			for _, item := range s.AssociatedRefs {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "associatedProfiles", buf)
+		if len(s.AssociatedProfiles) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_associatedProfiles...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedProfiles)))
+			for _, item := range s.AssociatedProfiles {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		buf = append(buf, cborKey_EmbedExternal_ViewGallery_uri...)
+		buf = cbor.AppendText(buf, s.URI)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		buf = append(buf, cborKey_EmbedExternal_ViewGallery_items...)
+		buf = cbor.AppendArrayHeader(buf, uint64(len(s.Items)))
+		for _, item := range s.Items {
+			var err error
+			buf, err = item.AppendCBOR(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, cborKey_EmbedExternal_ViewGallery_title...)
+		buf = cbor.AppendText(buf, s.Title)
+		if len(s.Labels) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_labels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Labels)))
+			for _, item := range s.Labels {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if len(s.Likers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_likers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Likers)))
+			for _, item := range s.Likers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if s.Viewer.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_viewer...)
+			{
+				v := s.Viewer.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		if s.CreatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_createdAt...)
+			buf = cbor.AppendText(buf, s.CreatedAt.Val())
+		}
+		if s.LikeCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_likeCount...)
+			buf = cbor.AppendInt(buf, s.LikeCount.Val())
+		}
+		if s.UpdatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_updatedAt...)
+			buf = cbor.AppendText(buf, s.UpdatedAt.Val())
+		}
+		if s.PhotoCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_photoCount...)
+			buf = cbor.AppendInt(buf, s.PhotoCount.Val())
+		}
+		if s.ProviderId.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_providerId...)
+			buf = cbor.AppendText(buf, s.ProviderId.Val())
+		}
+		buf = append(buf, cborKey_EmbedExternal_ViewGallery_description...)
+		buf = cbor.AppendText(buf, s.Description)
+		if len(s.AssociatedRefs) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_associatedRefs...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedRefs)))
+			for _, item := range s.AssociatedRefs {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if len(s.AssociatedProfiles) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewGallery_associatedProfiles...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedProfiles)))
+			for _, item := range s.AssociatedProfiles {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewGallery) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *EmbedExternal_ViewGallery) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 3:
+			if string(data[keyStart:keyEnd]) == "uri" {
+				s.URI, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "items" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Items = make([]EmbedExternal_ViewGallery_Items, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Items[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else if string(data[keyStart:keyEnd]) == "title" {
+				s.Title, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 6:
+			if string(data[keyStart:keyEnd]) == "labels" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Labels = make([]comatproto.LabelDefs_Label, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Labels[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else if string(data[keyStart:keyEnd]) == "likers" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Likers = make([]ActorDefs_ProfileViewBasic, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Likers[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else if string(data[keyStart:keyEnd]) == "viewer" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v EmbedExternal_ViewGalleryViewerState
+					pos, err = v.UnmarshalCBORAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Viewer = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 9:
+			if string(data[keyStart:keyEnd]) == "createdAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.CreatedAt = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "likeCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.LikeCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "updatedAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.UpdatedAt = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 10:
+			if string(data[keyStart:keyEnd]) == "photoCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.PhotoCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "providerId" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ProviderId = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "description" {
+				s.Description, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 14:
+			if string(data[keyStart:keyEnd]) == "associatedRefs" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.AssociatedRefs = make([]comatproto.RepoStrongRef, arrLen)
+					for idx := range arrLen {
+						pos, err = s.AssociatedRefs[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 18:
+			if string(data[keyStart:keyEnd]) == "associatedProfiles" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.AssociatedProfiles = make([]ActorDefs_ProfileViewBasic, arrLen)
+					for idx := range arrLen {
+						pos, err = s.AssociatedProfiles[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for EmbedExternal_ViewGallery.
+var (
+	jsonKey_EmbedExternal_ViewGallery_dollar_type        = []byte("\"$type\":")
+	jsonKey_EmbedExternal_ViewGallery_associatedProfiles = []byte("\"associatedProfiles\":")
+	jsonKey_EmbedExternal_ViewGallery_associatedRefs     = []byte("\"associatedRefs\":")
+	jsonKey_EmbedExternal_ViewGallery_createdAt          = []byte("\"createdAt\":")
+	jsonKey_EmbedExternal_ViewGallery_description        = []byte("\"description\":")
+	jsonKey_EmbedExternal_ViewGallery_items              = []byte("\"items\":")
+	jsonKey_EmbedExternal_ViewGallery_labels             = []byte("\"labels\":")
+	jsonKey_EmbedExternal_ViewGallery_likeCount          = []byte("\"likeCount\":")
+	jsonKey_EmbedExternal_ViewGallery_likers             = []byte("\"likers\":")
+	jsonKey_EmbedExternal_ViewGallery_photoCount         = []byte("\"photoCount\":")
+	jsonKey_EmbedExternal_ViewGallery_providerId         = []byte("\"providerId\":")
+	jsonKey_EmbedExternal_ViewGallery_title              = []byte("\"title\":")
+	jsonKey_EmbedExternal_ViewGallery_updatedAt          = []byte("\"updatedAt\":")
+	jsonKey_EmbedExternal_ViewGallery_uri                = []byte("\"uri\":")
+	jsonKey_EmbedExternal_ViewGallery_viewer             = []byte("\"viewer\":")
+)
+
+func (s *EmbedExternal_ViewGallery) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewGallery) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if len(s.AssociatedProfiles) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_associatedProfiles...)
+		buf = append(buf, '[')
+		for i, item := range s.AssociatedProfiles {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if len(s.AssociatedRefs) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_associatedRefs...)
+		buf = append(buf, '[')
+		for i, item := range s.AssociatedRefs {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.CreatedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_createdAt...)
+		buf = cbor.AppendJSONString(buf, s.CreatedAt.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewGallery_description...)
+	buf = cbor.AppendJSONString(buf, s.Description)
+	first = false
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewGallery_items...)
+	buf = append(buf, '[')
+	for i, item := range s.Items {
+		if i > 0 {
+			buf = append(buf, ',')
+		}
+		var err error
+		buf, err = item.AppendJSON(buf)
+		if err != nil {
+			return nil, err
+		}
+	}
+	buf = append(buf, ']')
+	first = false
+	if len(s.Labels) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_labels...)
+		buf = append(buf, '[')
+		for i, item := range s.Labels {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.LikeCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_likeCount...)
+		buf = cbor.AppendJSONInt(buf, s.LikeCount.Val())
+		first = false
+	}
+	if len(s.Likers) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_likers...)
+		buf = append(buf, '[')
+		for i, item := range s.Likers {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.PhotoCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_photoCount...)
+		buf = cbor.AppendJSONInt(buf, s.PhotoCount.Val())
+		first = false
+	}
+	if s.ProviderId.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_providerId...)
+		buf = cbor.AppendJSONString(buf, s.ProviderId.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewGallery_title...)
+	buf = cbor.AppendJSONString(buf, s.Title)
+	first = false
+	if s.UpdatedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_updatedAt...)
+		buf = cbor.AppendJSONString(buf, s.UpdatedAt.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewGallery_uri...)
+	buf = cbor.AppendJSONString(buf, s.URI)
+	first = false
+	if s.Viewer.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGallery_viewer...)
+		{
+			v := s.Viewer.Val()
+			{
+				var err error
+				buf, err = v.AppendJSON(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		first = false
+	}
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewGallery) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *EmbedExternal_ViewGallery) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "associatedProfiles":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AssociatedProfiles = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileViewBasic
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AssociatedProfiles = append(s.AssociatedProfiles, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "associatedRefs":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AssociatedRefs = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.RepoStrongRef
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AssociatedRefs = append(s.AssociatedRefs, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "createdAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.CreatedAt = gt.Some(v)
+			}
+		case "description":
+			s.Description, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "items":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Items = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem EmbedExternal_ViewGallery_Items
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Items = append(s.Items, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "labels":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Labels = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.LabelDefs_Label
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Labels = append(s.Labels, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "likeCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.LikeCount = gt.Some(v)
+			}
+		case "likers":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Likers = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileViewBasic
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Likers = append(s.Likers, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "photoCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.PhotoCount = gt.Some(v)
+			}
+		case "providerId":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ProviderId = gt.Some(v)
+			}
+		case "title":
+			s.Title, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "updatedAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.UpdatedAt = gt.Some(v)
+			}
+		case "uri":
+			s.URI, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "viewer":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v EmbedExternal_ViewGalleryViewerState
+				pos, err = v.UnmarshalJSONAt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Viewer = gt.Some(v)
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
+// EmbedExternal_ViewGalleryImage is a "viewGalleryImage" in the app.bsky.embed.external schema.
+type EmbedExternal_ViewGalleryImage struct {
+	LexiconTypeID string                           `json:"$type,omitempty"`
+	Alt           gt.Option[string]                `json:"alt,omitzero"` // Alt text description of the image, for accessibility.
+	AspectRatio   gt.Option[EmbedDefs_AspectRatio] `json:"aspectRatio,omitzero"`
+	Fullsize      string                           `json:"fullsize"`  // Fully-qualified URL where a large version of the image can be fetched. May or may not be the exac...
+	Thumbnail     string                           `json:"thumbnail"` // Fully-qualified URL where a thumbnail of the image can be fetched. For example, CDN location prov...
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// Precomputed CBOR key tokens for EmbedExternal_ViewGalleryImage.
+var (
+	cborKey_EmbedExternal_ViewGalleryImage_alt         = cbor.AppendTextKey(nil, "alt")
+	cborKey_EmbedExternal_ViewGalleryImage_dollar_type = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedExternal_ViewGalleryImage_fullsize    = cbor.AppendTextKey(nil, "fullsize")
+	cborKey_EmbedExternal_ViewGalleryImage_thumbnail   = cbor.AppendTextKey(nil, "thumbnail")
+	cborKey_EmbedExternal_ViewGalleryImage_aspectRatio = cbor.AppendTextKey(nil, "aspectRatio")
+)
+
+func (s *EmbedExternal_ViewGalleryImage) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewGalleryImage) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 2 + countExtra(s.extra, extraEncodingCBOR)
+	if s.Alt.HasVal() {
+		n++
+	}
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.AspectRatio.HasVal() {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "alt", buf)
+		if s.Alt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryImage_alt...)
+			buf = cbor.AppendText(buf, s.Alt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryImage_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "fullsize", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewGalleryImage_fullsize...)
+		buf = cbor.AppendText(buf, s.Fullsize)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "thumbnail", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewGalleryImage_thumbnail...)
+		buf = cbor.AppendText(buf, s.Thumbnail)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "aspectRatio", buf)
+		if s.AspectRatio.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryImage_aspectRatio...)
+			{
+				v := s.AspectRatio.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		if s.Alt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryImage_alt...)
+			buf = cbor.AppendText(buf, s.Alt.Val())
+		}
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryImage_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		buf = append(buf, cborKey_EmbedExternal_ViewGalleryImage_fullsize...)
+		buf = cbor.AppendText(buf, s.Fullsize)
+		buf = append(buf, cborKey_EmbedExternal_ViewGalleryImage_thumbnail...)
+		buf = cbor.AppendText(buf, s.Thumbnail)
+		if s.AspectRatio.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryImage_aspectRatio...)
+			{
+				v := s.AspectRatio.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+	}
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewGalleryImage) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *EmbedExternal_ViewGalleryImage) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 3:
+			if string(data[keyStart:keyEnd]) == "alt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Alt = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 8:
+			if string(data[keyStart:keyEnd]) == "fullsize" {
+				s.Fullsize, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 9:
+			if string(data[keyStart:keyEnd]) == "thumbnail" {
+				s.Thumbnail, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "aspectRatio" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v EmbedDefs_AspectRatio
+					pos, err = v.UnmarshalCBORAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AspectRatio = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for EmbedExternal_ViewGalleryImage.
+var (
+	jsonKey_EmbedExternal_ViewGalleryImage_dollar_type = []byte("\"$type\":")
+	jsonKey_EmbedExternal_ViewGalleryImage_alt         = []byte("\"alt\":")
+	jsonKey_EmbedExternal_ViewGalleryImage_aspectRatio = []byte("\"aspectRatio\":")
+	jsonKey_EmbedExternal_ViewGalleryImage_fullsize    = []byte("\"fullsize\":")
+	jsonKey_EmbedExternal_ViewGalleryImage_thumbnail   = []byte("\"thumbnail\":")
+)
+
+func (s *EmbedExternal_ViewGalleryImage) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewGalleryImage) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGalleryImage_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if s.Alt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGalleryImage_alt...)
+		buf = cbor.AppendJSONString(buf, s.Alt.Val())
+		first = false
+	}
+	if s.AspectRatio.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGalleryImage_aspectRatio...)
+		{
+			v := s.AspectRatio.Val()
+			{
+				var err error
+				buf, err = v.AppendJSON(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewGalleryImage_fullsize...)
+	buf = cbor.AppendJSONString(buf, s.Fullsize)
+	first = false
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewGalleryImage_thumbnail...)
+	buf = cbor.AppendJSONString(buf, s.Thumbnail)
+	first = false
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewGalleryImage) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *EmbedExternal_ViewGalleryImage) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "alt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Alt = gt.Some(v)
+			}
+		case "aspectRatio":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v EmbedDefs_AspectRatio
+				pos, err = v.UnmarshalJSONAt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AspectRatio = gt.Some(v)
+			}
+		case "fullsize":
+			s.Fullsize, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "thumbnail":
+			s.Thumbnail, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
+// EmbedExternal_ViewGalleryViewerState is a "viewGalleryViewerState" in the app.bsky.embed.external schema.
+//
+// Metadata about the requesting account's relationship with the subject gallery. Only has meaningful content for authed requests.
+type EmbedExternal_ViewGalleryViewerState struct {
+	LexiconTypeID   string                       `json:"$type,omitempty"`
+	KnownLikerCount gt.Option[int64]             `json:"knownLikerCount,omitzero"` // Total number of accounts the requesting account follows that favorited the subject, including tho...
+	KnownLikers     []ActorDefs_ProfileViewBasic `json:"knownLikers,omitempty"`    // Up to 3 accounts the requesting account follows that favorited the subject, newest first. Never i...
+	Like            gt.Option[string]            `json:"like,omitzero"`            // The requesting account's social.grain.favorite record for this gallery, if favorited.
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// Precomputed CBOR key tokens for EmbedExternal_ViewGalleryViewerState.
+var (
+	cborKey_EmbedExternal_ViewGalleryViewerState_like            = cbor.AppendTextKey(nil, "like")
+	cborKey_EmbedExternal_ViewGalleryViewerState_dollar_type     = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedExternal_ViewGalleryViewerState_knownLikers     = cbor.AppendTextKey(nil, "knownLikers")
+	cborKey_EmbedExternal_ViewGalleryViewerState_knownLikerCount = cbor.AppendTextKey(nil, "knownLikerCount")
+)
+
+func (s *EmbedExternal_ViewGalleryViewerState) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewGalleryViewerState) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 0 + countExtra(s.extra, extraEncodingCBOR)
+	if s.Like.HasVal() {
+		n++
+	}
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if len(s.KnownLikers) > 0 {
+		n++
+	}
+	if s.KnownLikerCount.HasVal() {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "like", buf)
+		if s.Like.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryViewerState_like...)
+			buf = cbor.AppendText(buf, s.Like.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryViewerState_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "knownLikers", buf)
+		if len(s.KnownLikers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryViewerState_knownLikers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.KnownLikers)))
+			for _, item := range s.KnownLikers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "knownLikerCount", buf)
+		if s.KnownLikerCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryViewerState_knownLikerCount...)
+			buf = cbor.AppendInt(buf, s.KnownLikerCount.Val())
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		if s.Like.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryViewerState_like...)
+			buf = cbor.AppendText(buf, s.Like.Val())
+		}
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryViewerState_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		if len(s.KnownLikers) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryViewerState_knownLikers...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.KnownLikers)))
+			for _, item := range s.KnownLikers {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if s.KnownLikerCount.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewGalleryViewerState_knownLikerCount...)
+			buf = cbor.AppendInt(buf, s.KnownLikerCount.Val())
+		}
+	}
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewGalleryViewerState) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *EmbedExternal_ViewGalleryViewerState) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 4:
+			if string(data[keyStart:keyEnd]) == "like" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Like = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "knownLikers" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.KnownLikers = make([]ActorDefs_ProfileViewBasic, arrLen)
+					for idx := range arrLen {
+						pos, err = s.KnownLikers[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 15:
+			if string(data[keyStart:keyEnd]) == "knownLikerCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.KnownLikerCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for EmbedExternal_ViewGalleryViewerState.
+var (
+	jsonKey_EmbedExternal_ViewGalleryViewerState_dollar_type     = []byte("\"$type\":")
+	jsonKey_EmbedExternal_ViewGalleryViewerState_knownLikerCount = []byte("\"knownLikerCount\":")
+	jsonKey_EmbedExternal_ViewGalleryViewerState_knownLikers     = []byte("\"knownLikers\":")
+	jsonKey_EmbedExternal_ViewGalleryViewerState_like            = []byte("\"like\":")
+)
+
+func (s *EmbedExternal_ViewGalleryViewerState) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewGalleryViewerState) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGalleryViewerState_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if s.KnownLikerCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGalleryViewerState_knownLikerCount...)
+		buf = cbor.AppendJSONInt(buf, s.KnownLikerCount.Val())
+		first = false
+	}
+	if len(s.KnownLikers) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGalleryViewerState_knownLikers...)
+		buf = append(buf, '[')
+		for i, item := range s.KnownLikers {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.Like.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewGalleryViewerState_like...)
+		buf = cbor.AppendJSONString(buf, s.Like.Val())
+		first = false
+	}
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewGalleryViewerState) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *EmbedExternal_ViewGalleryViewerState) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "knownLikerCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.KnownLikerCount = gt.Some(v)
+			}
+		case "knownLikers":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.KnownLikers = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileViewBasic
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.KnownLikers = append(s.KnownLikers, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "like":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Like = gt.Some(v)
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
+// EmbedExternal_ViewLivestream is a "viewLivestream" in the app.bsky.embed.external schema.
+type EmbedExternal_ViewLivestream struct {
+	LexiconTypeID      string                       `json:"$type,omitempty"`
+	Active             bool                         `json:"active"` // True if the livestream is currently active at the time this view is served, false if it has ended.
+	AssociatedProfiles []ActorDefs_ProfileViewBasic `json:"associatedProfiles,omitempty"`
+	AssociatedRefs     []comatproto.RepoStrongRef   `json:"associatedRefs,omitempty"`
+	CreatedAt          gt.Option[string]            `json:"createdAt,omitzero"`
+	Description        string                       `json:"description"`
+	EndedAt            gt.Option[string]            `json:"endedAt,omitzero"`
+	Image              gt.Option[string]            `json:"image,omitzero"`
+	Labels             []comatproto.LabelDefs_Label `json:"labels,omitempty"`
+	LastSeenAt         gt.Option[string]            `json:"lastSeenAt,omitzero"` // When the livestream last reported that it was live. A livestream without endedAt is considered ac...
+	ProviderId         gt.Option[string]            `json:"providerId,omitzero"` // Best-effort provider domain for cosmetic attribution, such as stream.place. Not verified provenance.
+	StartedAt          gt.Option[string]            `json:"startedAt,omitzero"`
+	Title              string                       `json:"title"`
+	UpdatedAt          gt.Option[string]            `json:"updatedAt,omitzero"`
+	URI                string                       `json:"uri"`
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// Precomputed CBOR key tokens for EmbedExternal_ViewLivestream.
+var (
+	cborKey_EmbedExternal_ViewLivestream_uri                = cbor.AppendTextKey(nil, "uri")
+	cborKey_EmbedExternal_ViewLivestream_dollar_type        = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedExternal_ViewLivestream_image              = cbor.AppendTextKey(nil, "image")
+	cborKey_EmbedExternal_ViewLivestream_title              = cbor.AppendTextKey(nil, "title")
+	cborKey_EmbedExternal_ViewLivestream_active             = cbor.AppendTextKey(nil, "active")
+	cborKey_EmbedExternal_ViewLivestream_labels             = cbor.AppendTextKey(nil, "labels")
+	cborKey_EmbedExternal_ViewLivestream_endedAt            = cbor.AppendTextKey(nil, "endedAt")
+	cborKey_EmbedExternal_ViewLivestream_createdAt          = cbor.AppendTextKey(nil, "createdAt")
+	cborKey_EmbedExternal_ViewLivestream_startedAt          = cbor.AppendTextKey(nil, "startedAt")
+	cborKey_EmbedExternal_ViewLivestream_updatedAt          = cbor.AppendTextKey(nil, "updatedAt")
+	cborKey_EmbedExternal_ViewLivestream_lastSeenAt         = cbor.AppendTextKey(nil, "lastSeenAt")
+	cborKey_EmbedExternal_ViewLivestream_providerId         = cbor.AppendTextKey(nil, "providerId")
+	cborKey_EmbedExternal_ViewLivestream_description        = cbor.AppendTextKey(nil, "description")
+	cborKey_EmbedExternal_ViewLivestream_associatedRefs     = cbor.AppendTextKey(nil, "associatedRefs")
+	cborKey_EmbedExternal_ViewLivestream_associatedProfiles = cbor.AppendTextKey(nil, "associatedProfiles")
+)
+
+func (s *EmbedExternal_ViewLivestream) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewLivestream) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 4 + countExtra(s.extra, extraEncodingCBOR)
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.Image.HasVal() {
+		n++
+	}
+	if len(s.Labels) > 0 {
+		n++
+	}
+	if s.EndedAt.HasVal() {
+		n++
+	}
+	if s.CreatedAt.HasVal() {
+		n++
+	}
+	if s.StartedAt.HasVal() {
+		n++
+	}
+	if s.UpdatedAt.HasVal() {
+		n++
+	}
+	if s.LastSeenAt.HasVal() {
+		n++
+	}
+	if s.ProviderId.HasVal() {
+		n++
+	}
+	if len(s.AssociatedRefs) > 0 {
+		n++
+	}
+	if len(s.AssociatedProfiles) > 0 {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "uri", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewLivestream_uri...)
+		buf = cbor.AppendText(buf, s.URI)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "image", buf)
+		if s.Image.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_image...)
+			buf = cbor.AppendText(buf, s.Image.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "title", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewLivestream_title...)
+		buf = cbor.AppendText(buf, s.Title)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "active", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewLivestream_active...)
+		buf = cbor.AppendBool(buf, s.Active)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "labels", buf)
+		if len(s.Labels) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_labels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Labels)))
+			for _, item := range s.Labels {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "endedAt", buf)
+		if s.EndedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_endedAt...)
+			buf = cbor.AppendText(buf, s.EndedAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "createdAt", buf)
+		if s.CreatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_createdAt...)
+			buf = cbor.AppendText(buf, s.CreatedAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "startedAt", buf)
+		if s.StartedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_startedAt...)
+			buf = cbor.AppendText(buf, s.StartedAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "updatedAt", buf)
+		if s.UpdatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_updatedAt...)
+			buf = cbor.AppendText(buf, s.UpdatedAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "lastSeenAt", buf)
+		if s.LastSeenAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_lastSeenAt...)
+			buf = cbor.AppendText(buf, s.LastSeenAt.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "providerId", buf)
+		if s.ProviderId.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_providerId...)
+			buf = cbor.AppendText(buf, s.ProviderId.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "description", buf)
+		buf = append(buf, cborKey_EmbedExternal_ViewLivestream_description...)
+		buf = cbor.AppendText(buf, s.Description)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "associatedRefs", buf)
+		if len(s.AssociatedRefs) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_associatedRefs...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedRefs)))
+			for _, item := range s.AssociatedRefs {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "associatedProfiles", buf)
+		if len(s.AssociatedProfiles) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_associatedProfiles...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedProfiles)))
+			for _, item := range s.AssociatedProfiles {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		buf = append(buf, cborKey_EmbedExternal_ViewLivestream_uri...)
+		buf = cbor.AppendText(buf, s.URI)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		if s.Image.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_image...)
+			buf = cbor.AppendText(buf, s.Image.Val())
+		}
+		buf = append(buf, cborKey_EmbedExternal_ViewLivestream_title...)
+		buf = cbor.AppendText(buf, s.Title)
+		buf = append(buf, cborKey_EmbedExternal_ViewLivestream_active...)
+		buf = cbor.AppendBool(buf, s.Active)
+		if len(s.Labels) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_labels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Labels)))
+			for _, item := range s.Labels {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if s.EndedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_endedAt...)
+			buf = cbor.AppendText(buf, s.EndedAt.Val())
+		}
+		if s.CreatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_createdAt...)
+			buf = cbor.AppendText(buf, s.CreatedAt.Val())
+		}
+		if s.StartedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_startedAt...)
+			buf = cbor.AppendText(buf, s.StartedAt.Val())
+		}
+		if s.UpdatedAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_updatedAt...)
+			buf = cbor.AppendText(buf, s.UpdatedAt.Val())
+		}
+		if s.LastSeenAt.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_lastSeenAt...)
+			buf = cbor.AppendText(buf, s.LastSeenAt.Val())
+		}
+		if s.ProviderId.HasVal() {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_providerId...)
+			buf = cbor.AppendText(buf, s.ProviderId.Val())
+		}
+		buf = append(buf, cborKey_EmbedExternal_ViewLivestream_description...)
+		buf = cbor.AppendText(buf, s.Description)
+		if len(s.AssociatedRefs) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_associatedRefs...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedRefs)))
+			for _, item := range s.AssociatedRefs {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if len(s.AssociatedProfiles) > 0 {
+			buf = append(buf, cborKey_EmbedExternal_ViewLivestream_associatedProfiles...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedProfiles)))
+			for _, item := range s.AssociatedProfiles {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewLivestream) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *EmbedExternal_ViewLivestream) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 3:
+			if string(data[keyStart:keyEnd]) == "uri" {
+				s.URI, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "image" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Image = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "title" {
+				s.Title, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 6:
+			if string(data[keyStart:keyEnd]) == "active" {
+				s.Active, pos, err = cbor.ReadBool(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else if string(data[keyStart:keyEnd]) == "labels" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Labels = make([]comatproto.LabelDefs_Label, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Labels[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 7:
+			if string(data[keyStart:keyEnd]) == "endedAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.EndedAt = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 9:
+			if string(data[keyStart:keyEnd]) == "createdAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.CreatedAt = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "startedAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.StartedAt = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "updatedAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.UpdatedAt = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 10:
+			if string(data[keyStart:keyEnd]) == "lastSeenAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.LastSeenAt = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "providerId" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ProviderId = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "description" {
+				s.Description, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 14:
+			if string(data[keyStart:keyEnd]) == "associatedRefs" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.AssociatedRefs = make([]comatproto.RepoStrongRef, arrLen)
+					for idx := range arrLen {
+						pos, err = s.AssociatedRefs[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 18:
+			if string(data[keyStart:keyEnd]) == "associatedProfiles" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.AssociatedProfiles = make([]ActorDefs_ProfileViewBasic, arrLen)
+					for idx := range arrLen {
+						pos, err = s.AssociatedProfiles[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for EmbedExternal_ViewLivestream.
+var (
+	jsonKey_EmbedExternal_ViewLivestream_dollar_type        = []byte("\"$type\":")
+	jsonKey_EmbedExternal_ViewLivestream_active             = []byte("\"active\":")
+	jsonKey_EmbedExternal_ViewLivestream_associatedProfiles = []byte("\"associatedProfiles\":")
+	jsonKey_EmbedExternal_ViewLivestream_associatedRefs     = []byte("\"associatedRefs\":")
+	jsonKey_EmbedExternal_ViewLivestream_createdAt          = []byte("\"createdAt\":")
+	jsonKey_EmbedExternal_ViewLivestream_description        = []byte("\"description\":")
+	jsonKey_EmbedExternal_ViewLivestream_endedAt            = []byte("\"endedAt\":")
+	jsonKey_EmbedExternal_ViewLivestream_image              = []byte("\"image\":")
+	jsonKey_EmbedExternal_ViewLivestream_labels             = []byte("\"labels\":")
+	jsonKey_EmbedExternal_ViewLivestream_lastSeenAt         = []byte("\"lastSeenAt\":")
+	jsonKey_EmbedExternal_ViewLivestream_providerId         = []byte("\"providerId\":")
+	jsonKey_EmbedExternal_ViewLivestream_startedAt          = []byte("\"startedAt\":")
+	jsonKey_EmbedExternal_ViewLivestream_title              = []byte("\"title\":")
+	jsonKey_EmbedExternal_ViewLivestream_updatedAt          = []byte("\"updatedAt\":")
+	jsonKey_EmbedExternal_ViewLivestream_uri                = []byte("\"uri\":")
+)
+
+func (s *EmbedExternal_ViewLivestream) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal_ViewLivestream) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_active...)
+	buf = cbor.AppendJSONBool(buf, s.Active)
+	first = false
+	if len(s.AssociatedProfiles) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_associatedProfiles...)
+		buf = append(buf, '[')
+		for i, item := range s.AssociatedProfiles {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if len(s.AssociatedRefs) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_associatedRefs...)
+		buf = append(buf, '[')
+		for i, item := range s.AssociatedRefs {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.CreatedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_createdAt...)
+		buf = cbor.AppendJSONString(buf, s.CreatedAt.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_description...)
+	buf = cbor.AppendJSONString(buf, s.Description)
+	first = false
+	if s.EndedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_endedAt...)
+		buf = cbor.AppendJSONString(buf, s.EndedAt.Val())
+		first = false
+	}
+	if s.Image.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_image...)
+		buf = cbor.AppendJSONString(buf, s.Image.Val())
+		first = false
+	}
+	if len(s.Labels) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_labels...)
+		buf = append(buf, '[')
+		for i, item := range s.Labels {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.LastSeenAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_lastSeenAt...)
+		buf = cbor.AppendJSONString(buf, s.LastSeenAt.Val())
+		first = false
+	}
+	if s.ProviderId.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_providerId...)
+		buf = cbor.AppendJSONString(buf, s.ProviderId.Val())
+		first = false
+	}
+	if s.StartedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_startedAt...)
+		buf = cbor.AppendJSONString(buf, s.StartedAt.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_title...)
+	buf = cbor.AppendJSONString(buf, s.Title)
+	first = false
+	if s.UpdatedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_updatedAt...)
+		buf = cbor.AppendJSONString(buf, s.UpdatedAt.Val())
+		first = false
+	}
+	if !first {
+		buf = append(buf, ',')
+	}
+	buf = append(buf, jsonKey_EmbedExternal_ViewLivestream_uri...)
+	buf = cbor.AppendJSONString(buf, s.URI)
+	first = false
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *EmbedExternal_ViewLivestream) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *EmbedExternal_ViewLivestream) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "active":
+			s.Active, pos, err = cbor.ReadJSONBool(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "associatedProfiles":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AssociatedProfiles = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ActorDefs_ProfileViewBasic
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AssociatedProfiles = append(s.AssociatedProfiles, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "associatedRefs":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AssociatedRefs = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.RepoStrongRef
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AssociatedRefs = append(s.AssociatedRefs, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "createdAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.CreatedAt = gt.Some(v)
+			}
+		case "description":
+			s.Description, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "endedAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.EndedAt = gt.Some(v)
+			}
+		case "image":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Image = gt.Some(v)
+			}
+		case "labels":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Labels = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.LabelDefs_Label
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Labels = append(s.Labels, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "lastSeenAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.LastSeenAt = gt.Some(v)
+			}
+		case "providerId":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ProviderId = gt.Some(v)
+			}
+		case "startedAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.StartedAt = gt.Some(v)
+			}
+		case "title":
+			s.Title, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "updatedAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.UpdatedAt = gt.Some(v)
+			}
+		case "uri":
+			s.URI, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
 			}
 		default:
 			valueStart := pos

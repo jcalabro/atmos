@@ -5,7 +5,9 @@ package bsky
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	comatproto "github.com/jcalabro/atmos/api/comatproto"
+	lextypes "github.com/jcalabro/atmos/api/lextypes"
 	"github.com/jcalabro/atmos/cbor"
 	"github.com/jcalabro/atmos/xrpc"
 	"github.com/jcalabro/gt"
@@ -13,10 +15,13 @@ import (
 
 // Precomputed JSON key tokens for EmbedGetEmbedExternalView_Output.
 var (
-	jsonKey_EmbedGetEmbedExternalView_Output_dollar_type       = []byte("\"$type\":")
-	jsonKey_EmbedGetEmbedExternalView_Output_associatedRecords = []byte("\"associatedRecords\":")
-	jsonKey_EmbedGetEmbedExternalView_Output_associatedRefs    = []byte("\"associatedRefs\":")
-	jsonKey_EmbedGetEmbedExternalView_Output_view              = []byte("\"view\":")
+	jsonKey_EmbedGetEmbedExternalView_Output_dollar_type                 = []byte("\"$type\":")
+	jsonKey_EmbedGetEmbedExternalView_Output_associatedRecords           = []byte("\"associatedRecords\":")
+	jsonKey_EmbedGetEmbedExternalView_Output_associatedRefs              = []byte("\"associatedRefs\":")
+	jsonKey_EmbedGetEmbedExternalView_Output_data                        = []byte("\"data\":")
+	jsonKey_EmbedGetEmbedExternalView_Output_unverifiedAssociatedRecords = []byte("\"unverifiedAssociatedRecords\":")
+	jsonKey_EmbedGetEmbedExternalView_Output_unverifiedAssociatedRefs    = []byte("\"unverifiedAssociatedRefs\":")
+	jsonKey_EmbedGetEmbedExternalView_Output_view                        = []byte("\"view\":")
 )
 
 func (s *EmbedGetEmbedExternalView_Output) MarshalJSON() ([]byte, error) {
@@ -56,6 +61,57 @@ func (s *EmbedGetEmbedExternalView_Output) AppendJSON(buf []byte) ([]byte, error
 		buf = append(buf, jsonKey_EmbedGetEmbedExternalView_Output_associatedRefs...)
 		buf = append(buf, '[')
 		for i, item := range s.AssociatedRefs {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.Data.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedGetEmbedExternalView_Output_data...)
+		{
+			v := s.Data.Val()
+			{
+				var err error
+				buf, err = v.AppendJSON(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		first = false
+	}
+	if len(s.UnverifiedAssociatedRecords) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedGetEmbedExternalView_Output_unverifiedAssociatedRecords...)
+		buf = append(buf, '[')
+		for i, item := range s.UnverifiedAssociatedRecords {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			_ = item // TODO: unsupported array element JSON encode
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if len(s.UnverifiedAssociatedRefs) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_EmbedGetEmbedExternalView_Output_unverifiedAssociatedRefs...)
+		buf = append(buf, '[')
+		for i, item := range s.UnverifiedAssociatedRefs {
 			if i > 0 {
 				buf = append(buf, ',')
 			}
@@ -182,6 +238,72 @@ func (s *EmbedGetEmbedExternalView_Output) UnmarshalJSONAt(data []byte, pos int)
 					return 0, err
 				}
 			}
+		case "data":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v EmbedGetEmbedExternalView_Output_Data
+				pos, err = v.UnmarshalJSONAt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Data = gt.Some(v)
+			}
+		case "unverifiedAssociatedRecords":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.UnverifiedAssociatedRecords = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					pos, err = cbor.SkipJSONValue(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "unverifiedAssociatedRefs":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.UnverifiedAssociatedRefs = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem comatproto.RepoStrongRef
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.UnverifiedAssociatedRefs = append(s.UnverifiedAssociatedRefs, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
 		case "view":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -210,10 +332,13 @@ func (s *EmbedGetEmbedExternalView_Output) UnmarshalJSONAt(data []byte, pos int)
 
 // Precomputed CBOR key tokens for EmbedGetEmbedExternalView_Output.
 var (
-	cborKey_EmbedGetEmbedExternalView_Output_view              = cbor.AppendTextKey(nil, "view")
-	cborKey_EmbedGetEmbedExternalView_Output_dollar_type       = cbor.AppendTextKey(nil, "$type")
-	cborKey_EmbedGetEmbedExternalView_Output_associatedRefs    = cbor.AppendTextKey(nil, "associatedRefs")
-	cborKey_EmbedGetEmbedExternalView_Output_associatedRecords = cbor.AppendTextKey(nil, "associatedRecords")
+	cborKey_EmbedGetEmbedExternalView_Output_data                        = cbor.AppendTextKey(nil, "data")
+	cborKey_EmbedGetEmbedExternalView_Output_view                        = cbor.AppendTextKey(nil, "view")
+	cborKey_EmbedGetEmbedExternalView_Output_dollar_type                 = cbor.AppendTextKey(nil, "$type")
+	cborKey_EmbedGetEmbedExternalView_Output_associatedRefs              = cbor.AppendTextKey(nil, "associatedRefs")
+	cborKey_EmbedGetEmbedExternalView_Output_associatedRecords           = cbor.AppendTextKey(nil, "associatedRecords")
+	cborKey_EmbedGetEmbedExternalView_Output_unverifiedAssociatedRefs    = cbor.AppendTextKey(nil, "unverifiedAssociatedRefs")
+	cborKey_EmbedGetEmbedExternalView_Output_unverifiedAssociatedRecords = cbor.AppendTextKey(nil, "unverifiedAssociatedRecords")
 )
 
 func (s *EmbedGetEmbedExternalView_Output) MarshalCBOR() ([]byte, error) {
@@ -222,6 +347,9 @@ func (s *EmbedGetEmbedExternalView_Output) MarshalCBOR() ([]byte, error) {
 
 func (s *EmbedGetEmbedExternalView_Output) AppendCBOR(buf []byte) ([]byte, error) {
 	n := 0 + countExtra(s.extra, extraEncodingCBOR)
+	if s.Data.HasVal() {
+		n++
+	}
 	if s.View.HasVal() {
 		n++
 	}
@@ -234,9 +362,29 @@ func (s *EmbedGetEmbedExternalView_Output) AppendCBOR(buf []byte) ([]byte, error
 	if len(s.AssociatedRecords) > 0 {
 		n++
 	}
+	if len(s.UnverifiedAssociatedRefs) > 0 {
+		n++
+	}
+	if len(s.UnverifiedAssociatedRecords) > 0 {
+		n++
+	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
 	if len(s.extra) > 0 {
 		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "data", buf)
+		if s.Data.HasVal() {
+			buf = append(buf, cborKey_EmbedGetEmbedExternalView_Output_data...)
+			{
+				v := s.Data.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "view", buf)
 		if s.View.HasVal() {
 			buf = append(buf, cborKey_EmbedGetEmbedExternalView_Output_view...)
@@ -276,8 +424,41 @@ func (s *EmbedGetEmbedExternalView_Output) AppendCBOR(buf []byte) ([]byte, error
 				_ = item // TODO: unsupported array element CBOR encode
 			}
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "unverifiedAssociatedRefs", buf)
+		if len(s.UnverifiedAssociatedRefs) > 0 {
+			buf = append(buf, cborKey_EmbedGetEmbedExternalView_Output_unverifiedAssociatedRefs...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.UnverifiedAssociatedRefs)))
+			for _, item := range s.UnverifiedAssociatedRefs {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "unverifiedAssociatedRecords", buf)
+		if len(s.UnverifiedAssociatedRecords) > 0 {
+			buf = append(buf, cborKey_EmbedGetEmbedExternalView_Output_unverifiedAssociatedRecords...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.UnverifiedAssociatedRecords)))
+			for _, item := range s.UnverifiedAssociatedRecords {
+				_ = item // TODO: unsupported array element CBOR encode
+			}
+		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
+		if s.Data.HasVal() {
+			buf = append(buf, cborKey_EmbedGetEmbedExternalView_Output_data...)
+			{
+				v := s.Data.Val()
+				{
+					var err error
+					buf, err = v.AppendCBOR(buf)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
 		if s.View.HasVal() {
 			buf = append(buf, cborKey_EmbedGetEmbedExternalView_Output_view...)
 			{
@@ -310,6 +491,24 @@ func (s *EmbedGetEmbedExternalView_Output) AppendCBOR(buf []byte) ([]byte, error
 			buf = append(buf, cborKey_EmbedGetEmbedExternalView_Output_associatedRecords...)
 			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AssociatedRecords)))
 			for _, item := range s.AssociatedRecords {
+				_ = item // TODO: unsupported array element CBOR encode
+			}
+		}
+		if len(s.UnverifiedAssociatedRefs) > 0 {
+			buf = append(buf, cborKey_EmbedGetEmbedExternalView_Output_unverifiedAssociatedRefs...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.UnverifiedAssociatedRefs)))
+			for _, item := range s.UnverifiedAssociatedRefs {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if len(s.UnverifiedAssociatedRecords) > 0 {
+			buf = append(buf, cborKey_EmbedGetEmbedExternalView_Output_unverifiedAssociatedRecords...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.UnverifiedAssociatedRecords)))
+			for _, item := range s.UnverifiedAssociatedRecords {
 				_ = item // TODO: unsupported array element CBOR encode
 			}
 		}
@@ -348,7 +547,18 @@ func (s *EmbedGetEmbedExternalView_Output) UnmarshalCBORAt(data []byte, pos int)
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
-			if string(data[keyStart:keyEnd]) == "view" {
+			if string(data[keyStart:keyEnd]) == "data" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v EmbedGetEmbedExternalView_Output_Data
+					pos, err = v.UnmarshalCBORAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Data = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "view" {
 				if cbor.IsNull(data, pos) {
 					pos++
 				} else {
@@ -436,6 +646,61 @@ func (s *EmbedGetEmbedExternalView_Output) UnmarshalCBORAt(data []byte, pos int)
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 24:
+			if string(data[keyStart:keyEnd]) == "unverifiedAssociatedRefs" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.UnverifiedAssociatedRefs = make([]comatproto.RepoStrongRef, arrLen)
+					for idx := range arrLen {
+						pos, err = s.UnverifiedAssociatedRefs[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 27:
+			if string(data[keyStart:keyEnd]) == "unverifiedAssociatedRecords" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.UnverifiedAssociatedRecords = make([]json.RawMessage, arrLen)
+					for idx := range arrLen {
+						_ = idx
+						pos, err = cbor.SkipValue(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipValue(data, pos)
@@ -448,11 +713,197 @@ func (s *EmbedGetEmbedExternalView_Output) UnmarshalCBORAt(data []byte, pos int)
 	return pos, nil
 }
 
+// EmbedGetEmbedExternalView_Output_Data is a union type.
+type EmbedGetEmbedExternalView_Output_Data struct {
+	EmbedExternal_ViewArticle            gt.Ref[EmbedExternal_ViewArticle]
+	EmbedExternal_ViewArticlePublication gt.Ref[EmbedExternal_ViewArticlePublication]
+	EmbedExternal_ViewGallery            gt.Ref[EmbedExternal_ViewGallery]
+	EmbedExternal_ViewLivestream         gt.Ref[EmbedExternal_ViewLivestream]
+	Unknown                              gt.Ref[lextypes.UnknownUnionVariant]
+}
+
+func (u EmbedGetEmbedExternalView_Output_Data) MarshalJSON() ([]byte, error) {
+	return u.AppendJSON(make([]byte, 0, 256))
+}
+
+func (u EmbedGetEmbedExternalView_Output_Data) AppendJSON(buf []byte) ([]byte, error) {
+	if u.EmbedExternal_ViewArticle.HasVal() {
+		v := *u.EmbedExternal_ViewArticle.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewArticle"
+		return v.AppendJSON(buf)
+	}
+	if u.EmbedExternal_ViewArticlePublication.HasVal() {
+		v := *u.EmbedExternal_ViewArticlePublication.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewArticlePublication"
+		return v.AppendJSON(buf)
+	}
+	if u.EmbedExternal_ViewGallery.HasVal() {
+		v := *u.EmbedExternal_ViewGallery.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewGallery"
+		return v.AppendJSON(buf)
+	}
+	if u.EmbedExternal_ViewLivestream.HasVal() {
+		v := *u.EmbedExternal_ViewLivestream.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewLivestream"
+		return v.AppendJSON(buf)
+	}
+	if u.Unknown.HasVal() {
+		return append(buf, u.Unknown.Val().Raw...), nil
+	}
+	return nil, fmt.Errorf("cannot marshal empty union EmbedGetEmbedExternalView_Output_Data")
+}
+
+func (u *EmbedGetEmbedExternalView_Output_Data) UnmarshalJSON(data []byte) error {
+	_, err := u.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (u *EmbedGetEmbedExternalView_Output_Data) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	endPos, err := cbor.SkipJSONValue(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	typ, err := cbor.PeekJSONType(data[pos:endPos])
+	if err != nil {
+		return 0, err
+	}
+	switch typ {
+	case "app.bsky.embed.external#viewArticle":
+		var v EmbedExternal_ViewArticle
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewArticle = gt.SomeRef(v)
+		return endPos, nil
+	case "app.bsky.embed.external#viewArticlePublication":
+		var v EmbedExternal_ViewArticlePublication
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewArticlePublication = gt.SomeRef(v)
+		return endPos, nil
+	case "app.bsky.embed.external#viewGallery":
+		var v EmbedExternal_ViewGallery
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewGallery = gt.SomeRef(v)
+		return endPos, nil
+	case "app.bsky.embed.external#viewLivestream":
+		var v EmbedExternal_ViewLivestream
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewLivestream = gt.SomeRef(v)
+		return endPos, nil
+	default:
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		return endPos, nil
+	}
+}
+
+func (u EmbedGetEmbedExternalView_Output_Data) MarshalCBOR() ([]byte, error) {
+	return u.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (u EmbedGetEmbedExternalView_Output_Data) AppendCBOR(buf []byte) ([]byte, error) {
+	if u.EmbedExternal_ViewArticle.HasVal() {
+		v := *u.EmbedExternal_ViewArticle.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewArticle"
+		return v.AppendCBOR(buf)
+	}
+	if u.EmbedExternal_ViewArticlePublication.HasVal() {
+		v := *u.EmbedExternal_ViewArticlePublication.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewArticlePublication"
+		return v.AppendCBOR(buf)
+	}
+	if u.EmbedExternal_ViewGallery.HasVal() {
+		v := *u.EmbedExternal_ViewGallery.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewGallery"
+		return v.AppendCBOR(buf)
+	}
+	if u.EmbedExternal_ViewLivestream.HasVal() {
+		v := *u.EmbedExternal_ViewLivestream.Val()
+		v.LexiconTypeID = "app.bsky.embed.external#viewLivestream"
+		return v.AppendCBOR(buf)
+	}
+	if u.Unknown.HasVal() {
+		return append(buf, u.Unknown.Val().RawCBOR...), nil
+	}
+	return nil, fmt.Errorf("cannot marshal empty union EmbedGetEmbedExternalView_Output_Data")
+}
+
+func (u *EmbedGetEmbedExternalView_Output_Data) UnmarshalCBOR(data []byte) error {
+	pos, err := u.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (u *EmbedGetEmbedExternalView_Output_Data) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	typ, err := cbor.PeekTypeAt(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	switch typ {
+	case "app.bsky.embed.external#viewArticle":
+		var v EmbedExternal_ViewArticle
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewArticle = gt.SomeRef(v)
+		return pos, nil
+	case "app.bsky.embed.external#viewArticlePublication":
+		var v EmbedExternal_ViewArticlePublication
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewArticlePublication = gt.SomeRef(v)
+		return pos, nil
+	case "app.bsky.embed.external#viewGallery":
+		var v EmbedExternal_ViewGallery
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewGallery = gt.SomeRef(v)
+		return pos, nil
+	case "app.bsky.embed.external#viewLivestream":
+		var v EmbedExternal_ViewLivestream
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.EmbedExternal_ViewLivestream = gt.SomeRef(v)
+		return pos, nil
+	default:
+		startPos := pos
+		pos, err = cbor.SkipValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		raw := make([]byte, pos-startPos)
+		copy(raw, data[startPos:pos])
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, RawCBOR: raw})
+		return pos, nil
+	}
+}
+
 type EmbedGetEmbedExternalView_Output struct {
-	LexiconTypeID     string                        `json:"$type,omitempty"`
-	AssociatedRecords []json.RawMessage             `json:"associatedRecords,omitempty"`
-	AssociatedRefs    []comatproto.RepoStrongRef    `json:"associatedRefs,omitempty"` // StrongRefs (URI+CID) of the Atmosphere records that backed this view, suitable for embedding into...
-	View              gt.Option[EmbedExternal_View] `json:"view,omitzero"`            // Hydrated view of the embed. Present only when the resolved records back the requested URL and sup...
+	LexiconTypeID               string                                           `json:"$type,omitempty"`
+	AssociatedRecords           []json.RawMessage                                `json:"associatedRecords,omitempty"`
+	AssociatedRefs              []comatproto.RepoStrongRef                       `json:"associatedRefs,omitempty"` // StrongRefs (URI+CID) of the Atmosphere records selected for persistence in a post, suitable for e...
+	Data                        gt.Option[EmbedGetEmbedExternalView_Output_Data] `json:"data,omitzero"`            // Preferred to #view. Hydrated data of the embed. Present only when validation passed and the recor...
+	UnverifiedAssociatedRecords []json.RawMessage                                `json:"unverifiedAssociatedRecords,omitempty"`
+	UnverifiedAssociatedRefs    []comatproto.RepoStrongRef                       `json:"unverifiedAssociatedRefs,omitempty"` // StrongRefs (URI+CID) of the same persistence-selected Atmosphere records (the canonical record pl...
+	View                        gt.Option[EmbedExternal_View]                    `json:"view,omitzero"`                      // Legacy hydrated view of the embed, returned for Standard.site records only. Present only when val...
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -460,10 +911,15 @@ type EmbedGetEmbedExternalView_Output struct {
 
 // EmbedGetEmbedExternalView calls the XRPC query "app.bsky.embed.getEmbedExternalView".
 //
-// Resolve one or more AT-URIs into the data needed to render an enhanced external embed. Returns `associatedRefs` (strongRefs to embed into a post's external.associatedRefs), the raw `associatedRecords`, and a hydrated `view`. The response is empty (`{}`) when no records were resolvable, or when validation determined the resolved records don't actually back the requested URL; clients should fall back to their own link-card rendering in that case and skip writing strongRefs to the post.
-func EmbedGetEmbedExternalView(ctx context.Context, c *xrpc.Client, uris []string, url string) (*EmbedGetEmbedExternalView_Output, error) {
+// Resolve one AT-URI record into the data needed to render an enhanced external embed. The records are validated against the requested `url` before any view is built. When validation passes, returns `data`, `associatedRefs` (strongRefs to embed into a post's external.associatedRefs) and the raw `associatedRecords`, plus a legacy `view` for Standard.site records only. When validation fails, only `unverifiedAssociatedRefs` and `unverifiedAssociatedRecords` are returned and no view or data is built. The response is empty (`{}`) when no record URI was usable or the record could not be resolved; clients should fall back to their own link-card rendering in that case and skip writing strongRefs to the post.
+func EmbedGetEmbedExternalView(ctx context.Context, c *xrpc.Client, canonicalUri string, uris []string, url string) (*EmbedGetEmbedExternalView_Output, error) {
 	params := map[string]any{}
-	params["uris"] = uris
+	if canonicalUri != "" {
+		params["canonicalUri"] = canonicalUri
+	}
+	if len(uris) > 0 {
+		params["uris"] = uris
+	}
 	params["url"] = url
 	var out EmbedGetEmbedExternalView_Output
 	return &out, c.Query(ctx, "app.bsky.embed.getEmbedExternalView", params, &out)

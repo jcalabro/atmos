@@ -18,12 +18,14 @@ const (
 	FeedDefs_ClickthroughReposter   = "app.bsky.feed.defs#clickthroughReposter"   // User clicked through to the reposter of the feed item
 	FeedDefs_ContentModeUnspecified = "app.bsky.feed.defs#contentModeUnspecified" // Declares the feed generator returns any types of posts.
 	FeedDefs_ContentModeVideo       = "app.bsky.feed.defs#contentModeVideo"       // Declares the feed generator returns posts containing app.bsky.embed.video embeds.
+	FeedDefs_InteractionFollow      = "app.bsky.feed.defs#interactionFollow"      // User followed the author of the feed item
 	FeedDefs_InteractionLike        = "app.bsky.feed.defs#interactionLike"        // User liked the feed item
 	FeedDefs_InteractionQuote       = "app.bsky.feed.defs#interactionQuote"       // User quoted the feed item
 	FeedDefs_InteractionReply       = "app.bsky.feed.defs#interactionReply"       // User replied to the feed item
 	FeedDefs_InteractionRepost      = "app.bsky.feed.defs#interactionRepost"      // User reposted the feed item
 	FeedDefs_InteractionSeen        = "app.bsky.feed.defs#interactionSeen"        // Feed item was seen by user
 	FeedDefs_InteractionShare       = "app.bsky.feed.defs#interactionShare"       // User shared the feed item
+	FeedDefs_InteractionUnspecced   = "app.bsky.feed.defs#interactionUnspecced"   // Application-defined interaction with the feed item
 	FeedDefs_RequestLess            = "app.bsky.feed.defs#requestLess"            // Request that less content like the given feed item be shown in the feed
 	FeedDefs_RequestMore            = "app.bsky.feed.defs#requestMore"            // Request that more content like the given feed item be shown in the feed
 
@@ -611,12 +613,14 @@ func (s *FeedDefs_BlockedPost) UnmarshalJSONAt(data []byte, pos int) (int, error
 
 // FeedDefs_FeedViewPost is a "feedViewPost" in the app.bsky.feed.defs schema.
 type FeedDefs_FeedViewPost struct {
-	LexiconTypeID string                                  `json:"$type,omitempty"`
-	FeedContext   gt.Option[string]                       `json:"feedContext,omitzero"` // Context provided by feed generator that may be passed back alongside interactions.
-	Post          FeedDefs_PostView                       `json:"post"`
-	Reason        gt.Option[FeedDefs_FeedViewPost_Reason] `json:"reason,omitzero"`
-	Reply         gt.Option[FeedDefs_ReplyRef]            `json:"reply,omitzero"`
-	ReqId         gt.Option[string]                       `json:"reqId,omitzero"` // Unique identifier per request that may be passed back alongside interactions.
+	LexiconTypeID     string                                  `json:"$type,omitempty"`
+	FeedContext       gt.Option[string]                       `json:"feedContext,omitzero"`       // Context provided by feed generator that may be passed back alongside interactions.
+	OpThreadPostCount gt.Option[int64]                        `json:"opThreadPostCount,omitzero"` // The total number of posts in the contiguous OP thread that this post belongs to. Only present whe...
+	OpThreadPostIndex gt.Option[int64]                        `json:"opThreadPostIndex,omitzero"` // The 1-indexed position of this post within the contiguous OP thread. Only present when this post ...
+	Post              FeedDefs_PostView                       `json:"post"`
+	Reason            gt.Option[FeedDefs_FeedViewPost_Reason] `json:"reason,omitzero"`
+	Reply             gt.Option[FeedDefs_ReplyRef]            `json:"reply,omitzero"`
+	ReqId             gt.Option[string]                       `json:"reqId,omitzero"` // Unique identifier per request that may be passed back alongside interactions.
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -753,12 +757,14 @@ func (u *FeedDefs_FeedViewPost_Reason) UnmarshalCBORAt(data []byte, pos int) (in
 
 // Precomputed CBOR key tokens for FeedDefs_FeedViewPost.
 var (
-	cborKey_FeedDefs_FeedViewPost_post        = cbor.AppendTextKey(nil, "post")
-	cborKey_FeedDefs_FeedViewPost_dollar_type = cbor.AppendTextKey(nil, "$type")
-	cborKey_FeedDefs_FeedViewPost_reply       = cbor.AppendTextKey(nil, "reply")
-	cborKey_FeedDefs_FeedViewPost_reqId       = cbor.AppendTextKey(nil, "reqId")
-	cborKey_FeedDefs_FeedViewPost_reason      = cbor.AppendTextKey(nil, "reason")
-	cborKey_FeedDefs_FeedViewPost_feedContext = cbor.AppendTextKey(nil, "feedContext")
+	cborKey_FeedDefs_FeedViewPost_post              = cbor.AppendTextKey(nil, "post")
+	cborKey_FeedDefs_FeedViewPost_dollar_type       = cbor.AppendTextKey(nil, "$type")
+	cborKey_FeedDefs_FeedViewPost_reply             = cbor.AppendTextKey(nil, "reply")
+	cborKey_FeedDefs_FeedViewPost_reqId             = cbor.AppendTextKey(nil, "reqId")
+	cborKey_FeedDefs_FeedViewPost_reason            = cbor.AppendTextKey(nil, "reason")
+	cborKey_FeedDefs_FeedViewPost_feedContext       = cbor.AppendTextKey(nil, "feedContext")
+	cborKey_FeedDefs_FeedViewPost_opThreadPostCount = cbor.AppendTextKey(nil, "opThreadPostCount")
+	cborKey_FeedDefs_FeedViewPost_opThreadPostIndex = cbor.AppendTextKey(nil, "opThreadPostIndex")
 )
 
 func (s *FeedDefs_FeedViewPost) MarshalCBOR() ([]byte, error) {
@@ -780,6 +786,12 @@ func (s *FeedDefs_FeedViewPost) AppendCBOR(buf []byte) ([]byte, error) {
 		n++
 	}
 	if s.FeedContext.HasVal() {
+		n++
+	}
+	if s.OpThreadPostCount.HasVal() {
+		n++
+	}
+	if s.OpThreadPostIndex.HasVal() {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -837,6 +849,16 @@ func (s *FeedDefs_FeedViewPost) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_FeedDefs_FeedViewPost_feedContext...)
 			buf = cbor.AppendText(buf, s.FeedContext.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "opThreadPostCount", buf)
+		if s.OpThreadPostCount.HasVal() {
+			buf = append(buf, cborKey_FeedDefs_FeedViewPost_opThreadPostCount...)
+			buf = cbor.AppendInt(buf, s.OpThreadPostCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "opThreadPostIndex", buf)
+		if s.OpThreadPostIndex.HasVal() {
+			buf = append(buf, cborKey_FeedDefs_FeedViewPost_opThreadPostIndex...)
+			buf = cbor.AppendInt(buf, s.OpThreadPostIndex.Val())
+		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
 		buf = append(buf, cborKey_FeedDefs_FeedViewPost_post...)
@@ -884,6 +906,14 @@ func (s *FeedDefs_FeedViewPost) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.FeedContext.HasVal() {
 			buf = append(buf, cborKey_FeedDefs_FeedViewPost_feedContext...)
 			buf = cbor.AppendText(buf, s.FeedContext.Val())
+		}
+		if s.OpThreadPostCount.HasVal() {
+			buf = append(buf, cborKey_FeedDefs_FeedViewPost_opThreadPostCount...)
+			buf = cbor.AppendInt(buf, s.OpThreadPostCount.Val())
+		}
+		if s.OpThreadPostIndex.HasVal() {
+			buf = append(buf, cborKey_FeedDefs_FeedViewPost_opThreadPostIndex...)
+			buf = cbor.AppendInt(buf, s.OpThreadPostIndex.Val())
 		}
 	}
 	return buf, nil
@@ -1009,6 +1039,37 @@ func (s *FeedDefs_FeedViewPost) UnmarshalCBORAt(data []byte, pos int) (int, erro
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 17:
+			if string(data[keyStart:keyEnd]) == "opThreadPostCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.OpThreadPostCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "opThreadPostIndex" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.OpThreadPostIndex = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipValue(data, pos)
@@ -1023,12 +1084,14 @@ func (s *FeedDefs_FeedViewPost) UnmarshalCBORAt(data []byte, pos int) (int, erro
 
 // Precomputed JSON key tokens for FeedDefs_FeedViewPost.
 var (
-	jsonKey_FeedDefs_FeedViewPost_dollar_type = []byte("\"$type\":")
-	jsonKey_FeedDefs_FeedViewPost_feedContext = []byte("\"feedContext\":")
-	jsonKey_FeedDefs_FeedViewPost_post        = []byte("\"post\":")
-	jsonKey_FeedDefs_FeedViewPost_reason      = []byte("\"reason\":")
-	jsonKey_FeedDefs_FeedViewPost_reply       = []byte("\"reply\":")
-	jsonKey_FeedDefs_FeedViewPost_reqId       = []byte("\"reqId\":")
+	jsonKey_FeedDefs_FeedViewPost_dollar_type       = []byte("\"$type\":")
+	jsonKey_FeedDefs_FeedViewPost_feedContext       = []byte("\"feedContext\":")
+	jsonKey_FeedDefs_FeedViewPost_opThreadPostCount = []byte("\"opThreadPostCount\":")
+	jsonKey_FeedDefs_FeedViewPost_opThreadPostIndex = []byte("\"opThreadPostIndex\":")
+	jsonKey_FeedDefs_FeedViewPost_post              = []byte("\"post\":")
+	jsonKey_FeedDefs_FeedViewPost_reason            = []byte("\"reason\":")
+	jsonKey_FeedDefs_FeedViewPost_reply             = []byte("\"reply\":")
+	jsonKey_FeedDefs_FeedViewPost_reqId             = []byte("\"reqId\":")
 )
 
 func (s *FeedDefs_FeedViewPost) MarshalJSON() ([]byte, error) {
@@ -1052,6 +1115,22 @@ func (s *FeedDefs_FeedViewPost) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_FeedDefs_FeedViewPost_feedContext...)
 		buf = cbor.AppendJSONString(buf, s.FeedContext.Val())
+		first = false
+	}
+	if s.OpThreadPostCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_FeedDefs_FeedViewPost_opThreadPostCount...)
+		buf = cbor.AppendJSONInt(buf, s.OpThreadPostCount.Val())
+		first = false
+	}
+	if s.OpThreadPostIndex.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_FeedDefs_FeedViewPost_opThreadPostIndex...)
+		buf = cbor.AppendJSONInt(buf, s.OpThreadPostIndex.Val())
 		first = false
 	}
 	if !first {
@@ -1166,6 +1245,34 @@ func (s *FeedDefs_FeedViewPost) UnmarshalJSONAt(data []byte, pos int) (int, erro
 					return 0, err
 				}
 				s.FeedContext = gt.Some(v)
+			}
+		case "opThreadPostCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.OpThreadPostCount = gt.Some(v)
+			}
+		case "opThreadPostIndex":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.OpThreadPostIndex = gt.Some(v)
 			}
 		case "post":
 			pos, err = s.Post.UnmarshalJSONAt(data, pos)
@@ -2361,7 +2468,9 @@ type FeedDefs_Interaction struct {
 	Event         gt.Option[string] `json:"event,omitzero"`
 	FeedContext   gt.Option[string] `json:"feedContext,omitzero"` // Context on a feed item that was originally supplied by the feed generator on getFeedSkeleton.
 	Item          gt.Option[string] `json:"item,omitzero"`
-	ReqId         gt.Option[string] `json:"reqId,omitzero"` // Unique identifier per request that may be passed back alongside interactions.
+	Payload       json.RawMessage   `json:"payload,omitempty"`    // Additional data for the interaction, with an application-defined structure.
+	ReqId         gt.Option[string] `json:"reqId,omitzero"`       // Unique identifier per request that may be passed back alongside interactions.
+	ViewContext   gt.Option[string] `json:"viewContext,omitzero"` // The view in which the interaction occurred.
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -2373,7 +2482,9 @@ var (
 	cborKey_FeedDefs_Interaction_dollar_type = cbor.AppendTextKey(nil, "$type")
 	cborKey_FeedDefs_Interaction_event       = cbor.AppendTextKey(nil, "event")
 	cborKey_FeedDefs_Interaction_reqId       = cbor.AppendTextKey(nil, "reqId")
+	cborKey_FeedDefs_Interaction_payload     = cbor.AppendTextKey(nil, "payload")
 	cborKey_FeedDefs_Interaction_feedContext = cbor.AppendTextKey(nil, "feedContext")
+	cborKey_FeedDefs_Interaction_viewContext = cbor.AppendTextKey(nil, "viewContext")
 )
 
 func (s *FeedDefs_Interaction) MarshalCBOR() ([]byte, error) {
@@ -2394,7 +2505,13 @@ func (s *FeedDefs_Interaction) AppendCBOR(buf []byte) ([]byte, error) {
 	if s.ReqId.HasVal() {
 		n++
 	}
+	if s.Payload != nil {
+		n++
+	}
 	if s.FeedContext.HasVal() {
+		n++
+	}
+	if s.ViewContext.HasVal() {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -2420,10 +2537,20 @@ func (s *FeedDefs_Interaction) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_FeedDefs_Interaction_reqId...)
 			buf = cbor.AppendText(buf, s.ReqId.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "payload", buf)
+		if s.Payload != nil {
+			buf = append(buf, cborKey_FeedDefs_Interaction_payload...)
+			buf = cbor.AppendNull(buf)
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "feedContext", buf)
 		if s.FeedContext.HasVal() {
 			buf = append(buf, cborKey_FeedDefs_Interaction_feedContext...)
 			buf = cbor.AppendText(buf, s.FeedContext.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "viewContext", buf)
+		if s.ViewContext.HasVal() {
+			buf = append(buf, cborKey_FeedDefs_Interaction_viewContext...)
+			buf = cbor.AppendText(buf, s.ViewContext.Val())
 		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
@@ -2443,9 +2570,17 @@ func (s *FeedDefs_Interaction) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_FeedDefs_Interaction_reqId...)
 			buf = cbor.AppendText(buf, s.ReqId.Val())
 		}
+		if s.Payload != nil {
+			buf = append(buf, cborKey_FeedDefs_Interaction_payload...)
+			buf = cbor.AppendNull(buf)
+		}
 		if s.FeedContext.HasVal() {
 			buf = append(buf, cborKey_FeedDefs_Interaction_feedContext...)
 			buf = cbor.AppendText(buf, s.FeedContext.Val())
+		}
+		if s.ViewContext.HasVal() {
+			buf = append(buf, cborKey_FeedDefs_Interaction_viewContext...)
+			buf = cbor.AppendText(buf, s.ViewContext.Val())
 		}
 	}
 	return buf, nil
@@ -2537,6 +2672,20 @@ func (s *FeedDefs_Interaction) UnmarshalCBORAt(data []byte, pos int) (int, error
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 7:
+			if string(data[keyStart:keyEnd]) == "payload" {
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 11:
 			if string(data[keyStart:keyEnd]) == "feedContext" {
 				if cbor.IsNull(data, pos) {
@@ -2548,6 +2697,17 @@ func (s *FeedDefs_Interaction) UnmarshalCBORAt(data []byte, pos int) (int, error
 						return 0, err
 					}
 					s.FeedContext = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "viewContext" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ViewContext = gt.Some(v)
 				}
 			} else {
 				valueStart := pos
@@ -2575,7 +2735,9 @@ var (
 	jsonKey_FeedDefs_Interaction_event       = []byte("\"event\":")
 	jsonKey_FeedDefs_Interaction_feedContext = []byte("\"feedContext\":")
 	jsonKey_FeedDefs_Interaction_item        = []byte("\"item\":")
+	jsonKey_FeedDefs_Interaction_payload     = []byte("\"payload\":")
 	jsonKey_FeedDefs_Interaction_reqId       = []byte("\"reqId\":")
+	jsonKey_FeedDefs_Interaction_viewContext = []byte("\"viewContext\":")
 )
 
 func (s *FeedDefs_Interaction) MarshalJSON() ([]byte, error) {
@@ -2617,12 +2779,28 @@ func (s *FeedDefs_Interaction) AppendJSON(buf []byte) ([]byte, error) {
 		buf = cbor.AppendJSONString(buf, s.Item.Val())
 		first = false
 	}
+	if s.Payload != nil {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_FeedDefs_Interaction_payload...)
+		buf = append(buf, s.Payload...)
+		first = false
+	}
 	if s.ReqId.HasVal() {
 		if !first {
 			buf = append(buf, ',')
 		}
 		buf = append(buf, jsonKey_FeedDefs_Interaction_reqId...)
 		buf = cbor.AppendJSONString(buf, s.ReqId.Val())
+		first = false
+	}
+	if s.ViewContext.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_FeedDefs_Interaction_viewContext...)
+		buf = cbor.AppendJSONString(buf, s.ViewContext.Val())
 		first = false
 	}
 	for _, ef := range s.extra {
@@ -2712,6 +2890,15 @@ func (s *FeedDefs_Interaction) UnmarshalJSONAt(data []byte, pos int) (int, error
 				}
 				s.Item = gt.Some(v)
 			}
+		case "payload":
+			{
+				start := pos
+				pos, err = cbor.SkipJSONValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Payload = json.RawMessage(data[start:pos])
+			}
 		case "reqId":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -2725,6 +2912,20 @@ func (s *FeedDefs_Interaction) UnmarshalJSONAt(data []byte, pos int) (int, error
 					return 0, err
 				}
 				s.ReqId = gt.Some(v)
+			}
+		case "viewContext":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ViewContext = gt.Some(v)
 			}
 		default:
 			valueStart := pos
@@ -3275,7 +3476,8 @@ type FeedDefs_PostView struct {
 	Author        ActorDefs_ProfileViewBasic         `json:"author"`
 	BookmarkCount gt.Option[int64]                   `json:"bookmarkCount,omitzero"`
 	CID           string                             `json:"cid"`
-	Debug         json.RawMessage                    `json:"debug,omitempty"` // Debug information for internal development
+	Debug         json.RawMessage                    `json:"debug,omitempty"`   // Debug information for internal development
+	EditedAt      gt.Option[string]                  `json:"editedAt,omitzero"` // Present if the post has been edited. Timestamp when the version of the post in this view was inde...
 	Embed         gt.Option[FeedDefs_PostView_Embed] `json:"embed,omitzero"`
 	IndexedAt     string                             `json:"indexedAt"`
 	Labels        []comatproto.LabelDefs_Label       `json:"labels,omitempty"`
@@ -3286,6 +3488,7 @@ type FeedDefs_PostView struct {
 	RepostCount   gt.Option[int64]                   `json:"repostCount,omitzero"`
 	Threadgate    gt.Option[FeedDefs_ThreadgateView] `json:"threadgate,omitzero"`
 	URI           string                             `json:"uri"`
+	ViewCount     gt.Option[int64]                   `json:"viewCount,omitzero"` // Approximate number of times the post has been viewed. Only included in authenticated responses to...
 	Viewer        gt.Option[FeedDefs_ViewerState]    `json:"viewer,omitzero"`
 
 	// extra preserves unknown fields for same-format round-trips.
@@ -3540,8 +3743,10 @@ var (
 	cborKey_FeedDefs_PostView_labels        = cbor.AppendTextKey(nil, "labels")
 	cborKey_FeedDefs_PostView_record        = cbor.AppendTextKey(nil, "record")
 	cborKey_FeedDefs_PostView_viewer        = cbor.AppendTextKey(nil, "viewer")
+	cborKey_FeedDefs_PostView_editedAt      = cbor.AppendTextKey(nil, "editedAt")
 	cborKey_FeedDefs_PostView_indexedAt     = cbor.AppendTextKey(nil, "indexedAt")
 	cborKey_FeedDefs_PostView_likeCount     = cbor.AppendTextKey(nil, "likeCount")
+	cborKey_FeedDefs_PostView_viewCount     = cbor.AppendTextKey(nil, "viewCount")
 	cborKey_FeedDefs_PostView_quoteCount    = cbor.AppendTextKey(nil, "quoteCount")
 	cborKey_FeedDefs_PostView_replyCount    = cbor.AppendTextKey(nil, "replyCount")
 	cborKey_FeedDefs_PostView_threadgate    = cbor.AppendTextKey(nil, "threadgate")
@@ -3570,7 +3775,13 @@ func (s *FeedDefs_PostView) AppendCBOR(buf []byte) ([]byte, error) {
 	if s.Viewer.HasVal() {
 		n++
 	}
+	if s.EditedAt.HasVal() {
+		n++
+	}
 	if s.LikeCount.HasVal() {
+		n++
+	}
+	if s.ViewCount.HasVal() {
 		n++
 	}
 	if s.QuoteCount.HasVal() {
@@ -3659,6 +3870,11 @@ func (s *FeedDefs_PostView) AppendCBOR(buf []byte) ([]byte, error) {
 				}
 			}
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "editedAt", buf)
+		if s.EditedAt.HasVal() {
+			buf = append(buf, cborKey_FeedDefs_PostView_editedAt...)
+			buf = cbor.AppendText(buf, s.EditedAt.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "indexedAt", buf)
 		buf = append(buf, cborKey_FeedDefs_PostView_indexedAt...)
 		buf = cbor.AppendText(buf, s.IndexedAt)
@@ -3666,6 +3882,11 @@ func (s *FeedDefs_PostView) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.LikeCount.HasVal() {
 			buf = append(buf, cborKey_FeedDefs_PostView_likeCount...)
 			buf = cbor.AppendInt(buf, s.LikeCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "viewCount", buf)
+		if s.ViewCount.HasVal() {
+			buf = append(buf, cborKey_FeedDefs_PostView_viewCount...)
+			buf = cbor.AppendInt(buf, s.ViewCount.Val())
 		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "quoteCount", buf)
 		if s.QuoteCount.HasVal() {
@@ -3762,11 +3983,19 @@ func (s *FeedDefs_PostView) AppendCBOR(buf []byte) ([]byte, error) {
 				}
 			}
 		}
+		if s.EditedAt.HasVal() {
+			buf = append(buf, cborKey_FeedDefs_PostView_editedAt...)
+			buf = cbor.AppendText(buf, s.EditedAt.Val())
+		}
 		buf = append(buf, cborKey_FeedDefs_PostView_indexedAt...)
 		buf = cbor.AppendText(buf, s.IndexedAt)
 		if s.LikeCount.HasVal() {
 			buf = append(buf, cborKey_FeedDefs_PostView_likeCount...)
 			buf = cbor.AppendInt(buf, s.LikeCount.Val())
+		}
+		if s.ViewCount.HasVal() {
+			buf = append(buf, cborKey_FeedDefs_PostView_viewCount...)
+			buf = cbor.AppendInt(buf, s.ViewCount.Val())
 		}
 		if s.QuoteCount.HasVal() {
 			buf = append(buf, cborKey_FeedDefs_PostView_quoteCount...)
@@ -3928,6 +4157,26 @@ func (s *FeedDefs_PostView) UnmarshalCBORAt(data []byte, pos int) (int, error) {
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 8:
+			if string(data[keyStart:keyEnd]) == "editedAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.EditedAt = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 9:
 			if string(data[keyStart:keyEnd]) == "indexedAt" {
 				s.IndexedAt, pos, err = cbor.ReadText(data, pos)
@@ -3944,6 +4193,17 @@ func (s *FeedDefs_PostView) UnmarshalCBORAt(data []byte, pos int) (int, error) {
 						return 0, err
 					}
 					s.LikeCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "viewCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ViewCount = gt.Some(v)
 				}
 			} else {
 				valueStart := pos
@@ -4054,6 +4314,7 @@ var (
 	jsonKey_FeedDefs_PostView_bookmarkCount = []byte("\"bookmarkCount\":")
 	jsonKey_FeedDefs_PostView_cid           = []byte("\"cid\":")
 	jsonKey_FeedDefs_PostView_debug         = []byte("\"debug\":")
+	jsonKey_FeedDefs_PostView_editedAt      = []byte("\"editedAt\":")
 	jsonKey_FeedDefs_PostView_embed         = []byte("\"embed\":")
 	jsonKey_FeedDefs_PostView_indexedAt     = []byte("\"indexedAt\":")
 	jsonKey_FeedDefs_PostView_labels        = []byte("\"labels\":")
@@ -4064,6 +4325,7 @@ var (
 	jsonKey_FeedDefs_PostView_repostCount   = []byte("\"repostCount\":")
 	jsonKey_FeedDefs_PostView_threadgate    = []byte("\"threadgate\":")
 	jsonKey_FeedDefs_PostView_uri           = []byte("\"uri\":")
+	jsonKey_FeedDefs_PostView_viewCount     = []byte("\"viewCount\":")
 	jsonKey_FeedDefs_PostView_viewer        = []byte("\"viewer\":")
 )
 
@@ -4114,6 +4376,14 @@ func (s *FeedDefs_PostView) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_FeedDefs_PostView_debug...)
 		buf = append(buf, s.Debug...)
+		first = false
+	}
+	if s.EditedAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_FeedDefs_PostView_editedAt...)
+		buf = cbor.AppendJSONString(buf, s.EditedAt.Val())
 		first = false
 	}
 	if s.Embed.HasVal() {
@@ -4219,6 +4489,14 @@ func (s *FeedDefs_PostView) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, jsonKey_FeedDefs_PostView_uri...)
 	buf = cbor.AppendJSONString(buf, s.URI)
 	first = false
+	if s.ViewCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_FeedDefs_PostView_viewCount...)
+		buf = cbor.AppendJSONInt(buf, s.ViewCount.Val())
+		first = false
+	}
 	if s.Viewer.HasVal() {
 		if !first {
 			buf = append(buf, ',')
@@ -4313,6 +4591,20 @@ func (s *FeedDefs_PostView) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 					return 0, err
 				}
 				s.Debug = json.RawMessage(data[start:pos])
+			}
+		case "editedAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.EditedAt = gt.Some(v)
 			}
 		case "embed":
 			if cbor.IsJSONNull(data, pos) {
@@ -4443,6 +4735,20 @@ func (s *FeedDefs_PostView) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 			s.URI, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
 				return 0, err
+			}
+		case "viewCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ViewCount = gt.Some(v)
 			}
 		case "viewer":
 			if cbor.IsJSONNull(data, pos) {
