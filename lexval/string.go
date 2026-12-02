@@ -62,6 +62,8 @@ func validateStringFormat(p *path, format, s string, errs *[]*ValidationError) {
 		_, err = atmos.ParseHandle(s)
 	case "at-uri":
 		_, err = atmos.ParseATURI(s)
+	case "space-ref":
+		_, err = atmos.ParseSpaceRef(s)
 	case "at-identifier":
 		_, err = atmos.ParseATIdentifier(s)
 	case "nsid":

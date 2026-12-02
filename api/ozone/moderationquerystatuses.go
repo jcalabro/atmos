@@ -334,7 +334,7 @@ type ModerationQueryStatuses_Output struct {
 // ModerationQueryStatuses calls the XRPC query "tools.ozone.moderation.queryStatuses".
 //
 // View moderation statuses of subjects (record or repo).
-func ModerationQueryStatuses(ctx context.Context, c *xrpc.Client, ageAssuranceState string, appealed bool, collections []string, comment string, cursor string, excludeTags []string, hostingDeletedAfter string, hostingDeletedBefore string, hostingStatuses []string, hostingUpdatedAfter string, hostingUpdatedBefore string, ignoreSubjects []string, includeAllUserRecords bool, includeMuted bool, lastReviewedBy string, limit int64, minAccountSuspendCount int64, minPriorityScore int64, minReportedRecordsCount int64, minStrikeCount int64, minTakendownRecordsCount int64, onlyMuted bool, queueCount int64, queueIndex int64, queueSeed string, reportedAfter string, reportedBefore string, reviewState string, reviewedAfter string, reviewedBefore string, sortDirection string, sortField string, subject string, subjectType string, tags []string, takendown bool) (*ModerationQueryStatuses_Output, error) {
+func ModerationQueryStatuses(ctx context.Context, c *xrpc.Client, ageAssuranceState string, appealed bool, collections []string, comment string, cursor string, excludeTags []string, hostingDeletedAfter string, hostingDeletedBefore string, hostingStatuses []string, hostingUpdatedAfter string, hostingUpdatedBefore string, ignoreSubjects []string, includeAllUserRecords bool, includeMuted bool, lastReviewedBy string, limit int64, minPriorityScore int64, minStrikeCount int64, onlyMuted bool, queueCount int64, queueIndex int64, queueSeed string, reportedAfter string, reportedBefore string, reviewState string, reviewedAfter string, reviewedBefore string, sortDirection string, sortField string, subject string, subjectType string, tags []string, takendown bool) (*ModerationQueryStatuses_Output, error) {
 	params := map[string]any{}
 	if ageAssuranceState != "" {
 		params["ageAssuranceState"] = ageAssuranceState
@@ -384,20 +384,11 @@ func ModerationQueryStatuses(ctx context.Context, c *xrpc.Client, ageAssuranceSt
 	if limit != 0 {
 		params["limit"] = limit
 	}
-	if minAccountSuspendCount != 0 {
-		params["minAccountSuspendCount"] = minAccountSuspendCount
-	}
 	if minPriorityScore != 0 {
 		params["minPriorityScore"] = minPriorityScore
 	}
-	if minReportedRecordsCount != 0 {
-		params["minReportedRecordsCount"] = minReportedRecordsCount
-	}
 	if minStrikeCount != 0 {
 		params["minStrikeCount"] = minStrikeCount
-	}
-	if minTakendownRecordsCount != 0 {
-		params["minTakendownRecordsCount"] = minTakendownRecordsCount
 	}
 	if onlyMuted {
 		params["onlyMuted"] = onlyMuted

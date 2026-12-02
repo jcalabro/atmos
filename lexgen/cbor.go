@@ -471,8 +471,17 @@ func (g *fileGen) genCBORDecodeField(buf *strings.Builder, f fieldInfo, indent s
 			fmt.Fprintf(buf, "%sif err != nil { return 0, err }\n", indent)
 		}
 	case "bytes":
-		fmt.Fprintf(buf, "%ss.%s, pos, err = cbor.ReadBytes(data, pos)\n", indent, f.goField)
-		fmt.Fprintf(buf, "%sif err != nil { return 0, err }\n", indent)
+		if !f.required || f.nullable {
+			fmt.Fprintf(buf, "%sif cbor.IsNull(data, pos) {\n", indent)
+			fmt.Fprintf(buf, "%s\tpos++\n", indent)
+			fmt.Fprintf(buf, "%s} else {\n", indent)
+			fmt.Fprintf(buf, "%s\ts.%s, pos, err = cbor.ReadBytes(data, pos)\n", indent, f.goField)
+			fmt.Fprintf(buf, "%s\tif err != nil { return 0, err }\n", indent)
+			fmt.Fprintf(buf, "%s}\n", indent)
+		} else {
+			fmt.Fprintf(buf, "%ss.%s, pos, err = cbor.ReadBytes(data, pos)\n", indent, f.goField)
+			fmt.Fprintf(buf, "%sif err != nil { return 0, err }\n", indent)
+		}
 	case "cid-link":
 		if isOption {
 			fmt.Fprintf(buf, "%sif cbor.IsNull(data, pos) {\n", indent)

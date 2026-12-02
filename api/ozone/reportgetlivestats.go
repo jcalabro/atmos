@@ -224,7 +224,7 @@ type ReportGetLiveStats_Output struct {
 
 // ReportGetLiveStats calls the XRPC query "tools.ozone.report.getLiveStats".
 //
-// Get live report statistics from the past 24 hours. Filter by queue, moderator, or report type. Omit all parameters for aggregate stats.
+// Get live report statistics for the current UTC calendar day. Filter by queue, moderator, or report type. Omit all parameters for aggregate stats.
 func ReportGetLiveStats(ctx context.Context, c *xrpc.Client, moderatorDid string, queueId int64, reportTypes []string) (*ReportGetLiveStats_Output, error) {
 	params := map[string]any{}
 	if moderatorDid != "" {

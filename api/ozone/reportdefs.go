@@ -1267,15 +1267,29 @@ func (s *ReportDefs_EscalationActivity) UnmarshalJSONAt(data []byte, pos int) (i
 //
 // A single daily snapshot of report statistics for a calendar date.
 type ReportDefs_HistoricalStats struct {
-	LexiconTypeID      string            `json:"$type,omitempty"`
-	ActionRate         gt.Option[int64]  `json:"actionRate,omitzero"`         // Percentage of reports actioned (actionedCount / inboundCount * 100), rounded to nearest integer.
-	ActionedCount      gt.Option[int64]  `json:"actionedCount,omitzero"`      // Number of reports closed during this day.
-	AvgHandlingTimeSec gt.Option[int64]  `json:"avgHandlingTimeSec,omitzero"` // Average time in seconds from report creation (or moderator assignment) to close.
-	ComputedAt         gt.Option[string] `json:"computedAt,omitzero"`         // When this snapshot was last computed.
-	Date               string            `json:"date"`                        // The calendar date this snapshot covers (YYYY-MM-DD).
-	EscalatedCount     gt.Option[int64]  `json:"escalatedCount,omitzero"`     // Number of reports escalated during this day.
-	InboundCount       gt.Option[int64]  `json:"inboundCount,omitzero"`       // Reports received during this day.
-	PendingCount       gt.Option[int64]  `json:"pendingCount,omitzero"`       // Number of reports not closed at time of computation.
+	LexiconTypeID             string            `json:"$type,omitempty"`
+	AcknowledgedCount         gt.Option[int64]  `json:"acknowledgedCount,omitzero"`         // Number of closures whose last report action is not label, tag, or takedown during this day.
+	ActionRate                gt.Option[int64]  `json:"actionRate,omitzero"`                // Percentage of closures actioned (actionedCount / closedCount * 100), rounded to nearest integer.
+	ActionedCount             gt.Option[int64]  `json:"actionedCount,omitzero"`             // Number of closures whose last report action is label, tag, or takedown during this day.
+	AhtDurationSec            gt.Option[int64]  `json:"ahtDurationSec,omitzero"`            // Sum of report assignment-to-close seconds for this day's samples.
+	AhtSampleCount            gt.Option[int64]  `json:"ahtSampleCount,omitzero"`            // Number of assigned closed-report samples in ahtDurationSec.
+	AvgHandlingTimeSec        gt.Option[int64]  `json:"avgHandlingTimeSec,omitzero"`        // Average handling time in seconds from report assignment to close.
+	AvgResolutionTimeSec      gt.Option[int64]  `json:"avgResolutionTimeSec,omitzero"`      // Average resolution time in seconds from report creation to close.
+	ClosedCount               gt.Option[int64]  `json:"closedCount,omitzero"`               // Number of close transitions during this day.
+	ClosureTargetMetCount     gt.Option[int64]  `json:"closureTargetMetCount,omitzero"`     // Reports whose closure meets their closure target.
+	ClosureTargetMetRate      gt.Option[int64]  `json:"closureTargetMetRate,omitzero"`      // Percent of reports meeting their closure target.
+	ClosureTargetMissedCount  gt.Option[int64]  `json:"closureTargetMissedCount,omitzero"`  // Reports whose closure exceeds their closure target.
+	ClosureTargetOverdueCount gt.Option[int64]  `json:"closureTargetOverdueCount,omitzero"` // Unmuted pending reports past their closure target at the snapshot time.
+	ComputedAt                gt.Option[string] `json:"computedAt,omitzero"`                // When this snapshot was last computed.
+	Date                      string            `json:"date"`                               // The calendar date this snapshot covers (YYYY-MM-DD).
+	EscalatedCount            gt.Option[int64]  `json:"escalatedCount,omitzero"`            // Number of reports escalated during this day.
+	InboundCount              gt.Option[int64]  `json:"inboundCount,omitzero"`              // Reports received during this day.
+	LabelActionCount          gt.Option[int64]  `json:"labelActionCount,omitzero"`          // Closures whose last report action is a label event during this day.
+	PendingCount              gt.Option[int64]  `json:"pendingCount,omitzero"`              // Number of unmuted reports not closed at the end of this UTC day, or at computation time for the c...
+	ResolutionDurationSec     gt.Option[int64]  `json:"resolutionDurationSec,omitzero"`     // Sum of report creation-to-close seconds for this day's samples.
+	ResolutionSampleCount     gt.Option[int64]  `json:"resolutionSampleCount,omitzero"`     // Number of closed-report samples in resolutionDurationSec.
+	TagActionCount            gt.Option[int64]  `json:"tagActionCount,omitzero"`            // Closures whose last report action is a tag event during this day.
+	TakedownActionCount       gt.Option[int64]  `json:"takedownActionCount,omitzero"`       // Closures whose last report action is a takedown event during this day.
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -1283,15 +1297,29 @@ type ReportDefs_HistoricalStats struct {
 
 // Precomputed CBOR key tokens for ReportDefs_HistoricalStats.
 var (
-	cborKey_ReportDefs_HistoricalStats_date               = cbor.AppendTextKey(nil, "date")
-	cborKey_ReportDefs_HistoricalStats_dollar_type        = cbor.AppendTextKey(nil, "$type")
-	cborKey_ReportDefs_HistoricalStats_actionRate         = cbor.AppendTextKey(nil, "actionRate")
-	cborKey_ReportDefs_HistoricalStats_computedAt         = cbor.AppendTextKey(nil, "computedAt")
-	cborKey_ReportDefs_HistoricalStats_inboundCount       = cbor.AppendTextKey(nil, "inboundCount")
-	cborKey_ReportDefs_HistoricalStats_pendingCount       = cbor.AppendTextKey(nil, "pendingCount")
-	cborKey_ReportDefs_HistoricalStats_actionedCount      = cbor.AppendTextKey(nil, "actionedCount")
-	cborKey_ReportDefs_HistoricalStats_escalatedCount     = cbor.AppendTextKey(nil, "escalatedCount")
-	cborKey_ReportDefs_HistoricalStats_avgHandlingTimeSec = cbor.AppendTextKey(nil, "avgHandlingTimeSec")
+	cborKey_ReportDefs_HistoricalStats_date                      = cbor.AppendTextKey(nil, "date")
+	cborKey_ReportDefs_HistoricalStats_dollar_type               = cbor.AppendTextKey(nil, "$type")
+	cborKey_ReportDefs_HistoricalStats_actionRate                = cbor.AppendTextKey(nil, "actionRate")
+	cborKey_ReportDefs_HistoricalStats_computedAt                = cbor.AppendTextKey(nil, "computedAt")
+	cborKey_ReportDefs_HistoricalStats_closedCount               = cbor.AppendTextKey(nil, "closedCount")
+	cborKey_ReportDefs_HistoricalStats_inboundCount              = cbor.AppendTextKey(nil, "inboundCount")
+	cborKey_ReportDefs_HistoricalStats_pendingCount              = cbor.AppendTextKey(nil, "pendingCount")
+	cborKey_ReportDefs_HistoricalStats_actionedCount             = cbor.AppendTextKey(nil, "actionedCount")
+	cborKey_ReportDefs_HistoricalStats_ahtDurationSec            = cbor.AppendTextKey(nil, "ahtDurationSec")
+	cborKey_ReportDefs_HistoricalStats_ahtSampleCount            = cbor.AppendTextKey(nil, "ahtSampleCount")
+	cborKey_ReportDefs_HistoricalStats_escalatedCount            = cbor.AppendTextKey(nil, "escalatedCount")
+	cborKey_ReportDefs_HistoricalStats_tagActionCount            = cbor.AppendTextKey(nil, "tagActionCount")
+	cborKey_ReportDefs_HistoricalStats_labelActionCount          = cbor.AppendTextKey(nil, "labelActionCount")
+	cborKey_ReportDefs_HistoricalStats_acknowledgedCount         = cbor.AppendTextKey(nil, "acknowledgedCount")
+	cborKey_ReportDefs_HistoricalStats_avgHandlingTimeSec        = cbor.AppendTextKey(nil, "avgHandlingTimeSec")
+	cborKey_ReportDefs_HistoricalStats_takedownActionCount       = cbor.AppendTextKey(nil, "takedownActionCount")
+	cborKey_ReportDefs_HistoricalStats_avgResolutionTimeSec      = cbor.AppendTextKey(nil, "avgResolutionTimeSec")
+	cborKey_ReportDefs_HistoricalStats_closureTargetMetRate      = cbor.AppendTextKey(nil, "closureTargetMetRate")
+	cborKey_ReportDefs_HistoricalStats_closureTargetMetCount     = cbor.AppendTextKey(nil, "closureTargetMetCount")
+	cborKey_ReportDefs_HistoricalStats_resolutionDurationSec     = cbor.AppendTextKey(nil, "resolutionDurationSec")
+	cborKey_ReportDefs_HistoricalStats_resolutionSampleCount     = cbor.AppendTextKey(nil, "resolutionSampleCount")
+	cborKey_ReportDefs_HistoricalStats_closureTargetMissedCount  = cbor.AppendTextKey(nil, "closureTargetMissedCount")
+	cborKey_ReportDefs_HistoricalStats_closureTargetOverdueCount = cbor.AppendTextKey(nil, "closureTargetOverdueCount")
 )
 
 func (s *ReportDefs_HistoricalStats) MarshalCBOR() ([]byte, error) {
@@ -1309,6 +1337,9 @@ func (s *ReportDefs_HistoricalStats) AppendCBOR(buf []byte) ([]byte, error) {
 	if s.ComputedAt.HasVal() {
 		n++
 	}
+	if s.ClosedCount.HasVal() {
+		n++
+	}
 	if s.InboundCount.HasVal() {
 		n++
 	}
@@ -1318,10 +1349,49 @@ func (s *ReportDefs_HistoricalStats) AppendCBOR(buf []byte) ([]byte, error) {
 	if s.ActionedCount.HasVal() {
 		n++
 	}
+	if s.AhtDurationSec.HasVal() {
+		n++
+	}
+	if s.AhtSampleCount.HasVal() {
+		n++
+	}
 	if s.EscalatedCount.HasVal() {
 		n++
 	}
+	if s.TagActionCount.HasVal() {
+		n++
+	}
+	if s.LabelActionCount.HasVal() {
+		n++
+	}
+	if s.AcknowledgedCount.HasVal() {
+		n++
+	}
 	if s.AvgHandlingTimeSec.HasVal() {
+		n++
+	}
+	if s.TakedownActionCount.HasVal() {
+		n++
+	}
+	if s.AvgResolutionTimeSec.HasVal() {
+		n++
+	}
+	if s.ClosureTargetMetRate.HasVal() {
+		n++
+	}
+	if s.ClosureTargetMetCount.HasVal() {
+		n++
+	}
+	if s.ResolutionDurationSec.HasVal() {
+		n++
+	}
+	if s.ResolutionSampleCount.HasVal() {
+		n++
+	}
+	if s.ClosureTargetMissedCount.HasVal() {
+		n++
+	}
+	if s.ClosureTargetOverdueCount.HasVal() {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -1345,6 +1415,11 @@ func (s *ReportDefs_HistoricalStats) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_ReportDefs_HistoricalStats_computedAt...)
 			buf = cbor.AppendText(buf, s.ComputedAt.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "closedCount", buf)
+		if s.ClosedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_closedCount...)
+			buf = cbor.AppendInt(buf, s.ClosedCount.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "inboundCount", buf)
 		if s.InboundCount.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_HistoricalStats_inboundCount...)
@@ -1360,15 +1435,80 @@ func (s *ReportDefs_HistoricalStats) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_ReportDefs_HistoricalStats_actionedCount...)
 			buf = cbor.AppendInt(buf, s.ActionedCount.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "ahtDurationSec", buf)
+		if s.AhtDurationSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_ahtDurationSec...)
+			buf = cbor.AppendInt(buf, s.AhtDurationSec.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "ahtSampleCount", buf)
+		if s.AhtSampleCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_ahtSampleCount...)
+			buf = cbor.AppendInt(buf, s.AhtSampleCount.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "escalatedCount", buf)
 		if s.EscalatedCount.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_HistoricalStats_escalatedCount...)
 			buf = cbor.AppendInt(buf, s.EscalatedCount.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "tagActionCount", buf)
+		if s.TagActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_tagActionCount...)
+			buf = cbor.AppendInt(buf, s.TagActionCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "labelActionCount", buf)
+		if s.LabelActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_labelActionCount...)
+			buf = cbor.AppendInt(buf, s.LabelActionCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "acknowledgedCount", buf)
+		if s.AcknowledgedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_acknowledgedCount...)
+			buf = cbor.AppendInt(buf, s.AcknowledgedCount.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "avgHandlingTimeSec", buf)
 		if s.AvgHandlingTimeSec.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_HistoricalStats_avgHandlingTimeSec...)
 			buf = cbor.AppendInt(buf, s.AvgHandlingTimeSec.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "takedownActionCount", buf)
+		if s.TakedownActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_takedownActionCount...)
+			buf = cbor.AppendInt(buf, s.TakedownActionCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "avgResolutionTimeSec", buf)
+		if s.AvgResolutionTimeSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_avgResolutionTimeSec...)
+			buf = cbor.AppendInt(buf, s.AvgResolutionTimeSec.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "closureTargetMetRate", buf)
+		if s.ClosureTargetMetRate.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_closureTargetMetRate...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMetRate.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "closureTargetMetCount", buf)
+		if s.ClosureTargetMetCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_closureTargetMetCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMetCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "resolutionDurationSec", buf)
+		if s.ResolutionDurationSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_resolutionDurationSec...)
+			buf = cbor.AppendInt(buf, s.ResolutionDurationSec.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "resolutionSampleCount", buf)
+		if s.ResolutionSampleCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_resolutionSampleCount...)
+			buf = cbor.AppendInt(buf, s.ResolutionSampleCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "closureTargetMissedCount", buf)
+		if s.ClosureTargetMissedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_closureTargetMissedCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMissedCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "closureTargetOverdueCount", buf)
+		if s.ClosureTargetOverdueCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_closureTargetOverdueCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetOverdueCount.Val())
 		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
@@ -1386,6 +1526,10 @@ func (s *ReportDefs_HistoricalStats) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_ReportDefs_HistoricalStats_computedAt...)
 			buf = cbor.AppendText(buf, s.ComputedAt.Val())
 		}
+		if s.ClosedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_closedCount...)
+			buf = cbor.AppendInt(buf, s.ClosedCount.Val())
+		}
 		if s.InboundCount.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_HistoricalStats_inboundCount...)
 			buf = cbor.AppendInt(buf, s.InboundCount.Val())
@@ -1398,13 +1542,65 @@ func (s *ReportDefs_HistoricalStats) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_ReportDefs_HistoricalStats_actionedCount...)
 			buf = cbor.AppendInt(buf, s.ActionedCount.Val())
 		}
+		if s.AhtDurationSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_ahtDurationSec...)
+			buf = cbor.AppendInt(buf, s.AhtDurationSec.Val())
+		}
+		if s.AhtSampleCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_ahtSampleCount...)
+			buf = cbor.AppendInt(buf, s.AhtSampleCount.Val())
+		}
 		if s.EscalatedCount.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_HistoricalStats_escalatedCount...)
 			buf = cbor.AppendInt(buf, s.EscalatedCount.Val())
 		}
+		if s.TagActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_tagActionCount...)
+			buf = cbor.AppendInt(buf, s.TagActionCount.Val())
+		}
+		if s.LabelActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_labelActionCount...)
+			buf = cbor.AppendInt(buf, s.LabelActionCount.Val())
+		}
+		if s.AcknowledgedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_acknowledgedCount...)
+			buf = cbor.AppendInt(buf, s.AcknowledgedCount.Val())
+		}
 		if s.AvgHandlingTimeSec.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_HistoricalStats_avgHandlingTimeSec...)
 			buf = cbor.AppendInt(buf, s.AvgHandlingTimeSec.Val())
+		}
+		if s.TakedownActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_takedownActionCount...)
+			buf = cbor.AppendInt(buf, s.TakedownActionCount.Val())
+		}
+		if s.AvgResolutionTimeSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_avgResolutionTimeSec...)
+			buf = cbor.AppendInt(buf, s.AvgResolutionTimeSec.Val())
+		}
+		if s.ClosureTargetMetRate.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_closureTargetMetRate...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMetRate.Val())
+		}
+		if s.ClosureTargetMetCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_closureTargetMetCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMetCount.Val())
+		}
+		if s.ResolutionDurationSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_resolutionDurationSec...)
+			buf = cbor.AppendInt(buf, s.ResolutionDurationSec.Val())
+		}
+		if s.ResolutionSampleCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_resolutionSampleCount...)
+			buf = cbor.AppendInt(buf, s.ResolutionSampleCount.Val())
+		}
+		if s.ClosureTargetMissedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_closureTargetMissedCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMissedCount.Val())
+		}
+		if s.ClosureTargetOverdueCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_HistoricalStats_closureTargetOverdueCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetOverdueCount.Val())
 		}
 	}
 	return buf, nil
@@ -1499,6 +1695,26 @@ func (s *ReportDefs_HistoricalStats) UnmarshalCBORAt(data []byte, pos int) (int,
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "closedCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ClosedCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 12:
 			if string(data[keyStart:keyEnd]) == "inboundCount" {
 				if cbor.IsNull(data, pos) {
@@ -1551,7 +1767,29 @@ func (s *ReportDefs_HistoricalStats) UnmarshalCBORAt(data []byte, pos int) (int,
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
 		case 14:
-			if string(data[keyStart:keyEnd]) == "escalatedCount" {
+			if string(data[keyStart:keyEnd]) == "ahtDurationSec" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AhtDurationSec = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "ahtSampleCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AhtSampleCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "escalatedCount" {
 				if cbor.IsNull(data, pos) {
 					pos++
 				} else {
@@ -1561,6 +1799,57 @@ func (s *ReportDefs_HistoricalStats) UnmarshalCBORAt(data []byte, pos int) (int,
 						return 0, err
 					}
 					s.EscalatedCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "tagActionCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.TagActionCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 16:
+			if string(data[keyStart:keyEnd]) == "labelActionCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.LabelActionCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 17:
+			if string(data[keyStart:keyEnd]) == "acknowledgedCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AcknowledgedCount = gt.Some(v)
 				}
 			} else {
 				valueStart := pos
@@ -1590,6 +1879,139 @@ func (s *ReportDefs_HistoricalStats) UnmarshalCBORAt(data []byte, pos int) (int,
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 19:
+			if string(data[keyStart:keyEnd]) == "takedownActionCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.TakedownActionCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 20:
+			if string(data[keyStart:keyEnd]) == "avgResolutionTimeSec" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AvgResolutionTimeSec = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "closureTargetMetRate" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ClosureTargetMetRate = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 21:
+			if string(data[keyStart:keyEnd]) == "closureTargetMetCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ClosureTargetMetCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "resolutionDurationSec" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ResolutionDurationSec = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "resolutionSampleCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ResolutionSampleCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 24:
+			if string(data[keyStart:keyEnd]) == "closureTargetMissedCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ClosureTargetMissedCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 25:
+			if string(data[keyStart:keyEnd]) == "closureTargetOverdueCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ClosureTargetOverdueCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipValue(data, pos)
@@ -1604,15 +2026,29 @@ func (s *ReportDefs_HistoricalStats) UnmarshalCBORAt(data []byte, pos int) (int,
 
 // Precomputed JSON key tokens for ReportDefs_HistoricalStats.
 var (
-	jsonKey_ReportDefs_HistoricalStats_dollar_type        = []byte("\"$type\":")
-	jsonKey_ReportDefs_HistoricalStats_actionRate         = []byte("\"actionRate\":")
-	jsonKey_ReportDefs_HistoricalStats_actionedCount      = []byte("\"actionedCount\":")
-	jsonKey_ReportDefs_HistoricalStats_avgHandlingTimeSec = []byte("\"avgHandlingTimeSec\":")
-	jsonKey_ReportDefs_HistoricalStats_computedAt         = []byte("\"computedAt\":")
-	jsonKey_ReportDefs_HistoricalStats_date               = []byte("\"date\":")
-	jsonKey_ReportDefs_HistoricalStats_escalatedCount     = []byte("\"escalatedCount\":")
-	jsonKey_ReportDefs_HistoricalStats_inboundCount       = []byte("\"inboundCount\":")
-	jsonKey_ReportDefs_HistoricalStats_pendingCount       = []byte("\"pendingCount\":")
+	jsonKey_ReportDefs_HistoricalStats_dollar_type               = []byte("\"$type\":")
+	jsonKey_ReportDefs_HistoricalStats_acknowledgedCount         = []byte("\"acknowledgedCount\":")
+	jsonKey_ReportDefs_HistoricalStats_actionRate                = []byte("\"actionRate\":")
+	jsonKey_ReportDefs_HistoricalStats_actionedCount             = []byte("\"actionedCount\":")
+	jsonKey_ReportDefs_HistoricalStats_ahtDurationSec            = []byte("\"ahtDurationSec\":")
+	jsonKey_ReportDefs_HistoricalStats_ahtSampleCount            = []byte("\"ahtSampleCount\":")
+	jsonKey_ReportDefs_HistoricalStats_avgHandlingTimeSec        = []byte("\"avgHandlingTimeSec\":")
+	jsonKey_ReportDefs_HistoricalStats_avgResolutionTimeSec      = []byte("\"avgResolutionTimeSec\":")
+	jsonKey_ReportDefs_HistoricalStats_closedCount               = []byte("\"closedCount\":")
+	jsonKey_ReportDefs_HistoricalStats_closureTargetMetCount     = []byte("\"closureTargetMetCount\":")
+	jsonKey_ReportDefs_HistoricalStats_closureTargetMetRate      = []byte("\"closureTargetMetRate\":")
+	jsonKey_ReportDefs_HistoricalStats_closureTargetMissedCount  = []byte("\"closureTargetMissedCount\":")
+	jsonKey_ReportDefs_HistoricalStats_closureTargetOverdueCount = []byte("\"closureTargetOverdueCount\":")
+	jsonKey_ReportDefs_HistoricalStats_computedAt                = []byte("\"computedAt\":")
+	jsonKey_ReportDefs_HistoricalStats_date                      = []byte("\"date\":")
+	jsonKey_ReportDefs_HistoricalStats_escalatedCount            = []byte("\"escalatedCount\":")
+	jsonKey_ReportDefs_HistoricalStats_inboundCount              = []byte("\"inboundCount\":")
+	jsonKey_ReportDefs_HistoricalStats_labelActionCount          = []byte("\"labelActionCount\":")
+	jsonKey_ReportDefs_HistoricalStats_pendingCount              = []byte("\"pendingCount\":")
+	jsonKey_ReportDefs_HistoricalStats_resolutionDurationSec     = []byte("\"resolutionDurationSec\":")
+	jsonKey_ReportDefs_HistoricalStats_resolutionSampleCount     = []byte("\"resolutionSampleCount\":")
+	jsonKey_ReportDefs_HistoricalStats_tagActionCount            = []byte("\"tagActionCount\":")
+	jsonKey_ReportDefs_HistoricalStats_takedownActionCount       = []byte("\"takedownActionCount\":")
 )
 
 func (s *ReportDefs_HistoricalStats) MarshalJSON() ([]byte, error) {
@@ -1628,6 +2064,14 @@ func (s *ReportDefs_HistoricalStats) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_dollar_type...)
 		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if s.AcknowledgedCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_acknowledgedCount...)
+		buf = cbor.AppendJSONInt(buf, s.AcknowledgedCount.Val())
 		first = false
 	}
 	if s.ActionRate.HasVal() {
@@ -1646,12 +2090,76 @@ func (s *ReportDefs_HistoricalStats) AppendJSON(buf []byte) ([]byte, error) {
 		buf = cbor.AppendJSONInt(buf, s.ActionedCount.Val())
 		first = false
 	}
+	if s.AhtDurationSec.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_ahtDurationSec...)
+		buf = cbor.AppendJSONInt(buf, s.AhtDurationSec.Val())
+		first = false
+	}
+	if s.AhtSampleCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_ahtSampleCount...)
+		buf = cbor.AppendJSONInt(buf, s.AhtSampleCount.Val())
+		first = false
+	}
 	if s.AvgHandlingTimeSec.HasVal() {
 		if !first {
 			buf = append(buf, ',')
 		}
 		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_avgHandlingTimeSec...)
 		buf = cbor.AppendJSONInt(buf, s.AvgHandlingTimeSec.Val())
+		first = false
+	}
+	if s.AvgResolutionTimeSec.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_avgResolutionTimeSec...)
+		buf = cbor.AppendJSONInt(buf, s.AvgResolutionTimeSec.Val())
+		first = false
+	}
+	if s.ClosedCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_closedCount...)
+		buf = cbor.AppendJSONInt(buf, s.ClosedCount.Val())
+		first = false
+	}
+	if s.ClosureTargetMetCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_closureTargetMetCount...)
+		buf = cbor.AppendJSONInt(buf, s.ClosureTargetMetCount.Val())
+		first = false
+	}
+	if s.ClosureTargetMetRate.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_closureTargetMetRate...)
+		buf = cbor.AppendJSONInt(buf, s.ClosureTargetMetRate.Val())
+		first = false
+	}
+	if s.ClosureTargetMissedCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_closureTargetMissedCount...)
+		buf = cbor.AppendJSONInt(buf, s.ClosureTargetMissedCount.Val())
+		first = false
+	}
+	if s.ClosureTargetOverdueCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_closureTargetOverdueCount...)
+		buf = cbor.AppendJSONInt(buf, s.ClosureTargetOverdueCount.Val())
 		first = false
 	}
 	if s.ComputedAt.HasVal() {
@@ -1684,12 +2192,52 @@ func (s *ReportDefs_HistoricalStats) AppendJSON(buf []byte) ([]byte, error) {
 		buf = cbor.AppendJSONInt(buf, s.InboundCount.Val())
 		first = false
 	}
+	if s.LabelActionCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_labelActionCount...)
+		buf = cbor.AppendJSONInt(buf, s.LabelActionCount.Val())
+		first = false
+	}
 	if s.PendingCount.HasVal() {
 		if !first {
 			buf = append(buf, ',')
 		}
 		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_pendingCount...)
 		buf = cbor.AppendJSONInt(buf, s.PendingCount.Val())
+		first = false
+	}
+	if s.ResolutionDurationSec.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_resolutionDurationSec...)
+		buf = cbor.AppendJSONInt(buf, s.ResolutionDurationSec.Val())
+		first = false
+	}
+	if s.ResolutionSampleCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_resolutionSampleCount...)
+		buf = cbor.AppendJSONInt(buf, s.ResolutionSampleCount.Val())
+		first = false
+	}
+	if s.TagActionCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_tagActionCount...)
+		buf = cbor.AppendJSONInt(buf, s.TagActionCount.Val())
+		first = false
+	}
+	if s.TakedownActionCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_HistoricalStats_takedownActionCount...)
+		buf = cbor.AppendJSONInt(buf, s.TakedownActionCount.Val())
 		first = false
 	}
 	for _, ef := range s.extra {
@@ -1737,6 +2285,20 @@ func (s *ReportDefs_HistoricalStats) UnmarshalJSONAt(data []byte, pos int) (int,
 			if err != nil {
 				return 0, err
 			}
+		case "acknowledgedCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AcknowledgedCount = gt.Some(v)
+			}
 		case "actionRate":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -1765,6 +2327,34 @@ func (s *ReportDefs_HistoricalStats) UnmarshalJSONAt(data []byte, pos int) (int,
 				}
 				s.ActionedCount = gt.Some(v)
 			}
+		case "ahtDurationSec":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AhtDurationSec = gt.Some(v)
+			}
+		case "ahtSampleCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AhtSampleCount = gt.Some(v)
+			}
 		case "avgHandlingTimeSec":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -1778,6 +2368,90 @@ func (s *ReportDefs_HistoricalStats) UnmarshalJSONAt(data []byte, pos int) (int,
 					return 0, err
 				}
 				s.AvgHandlingTimeSec = gt.Some(v)
+			}
+		case "avgResolutionTimeSec":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AvgResolutionTimeSec = gt.Some(v)
+			}
+		case "closedCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ClosedCount = gt.Some(v)
+			}
+		case "closureTargetMetCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ClosureTargetMetCount = gt.Some(v)
+			}
+		case "closureTargetMetRate":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ClosureTargetMetRate = gt.Some(v)
+			}
+		case "closureTargetMissedCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ClosureTargetMissedCount = gt.Some(v)
+			}
+		case "closureTargetOverdueCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ClosureTargetOverdueCount = gt.Some(v)
 			}
 		case "computedAt":
 			if cbor.IsJSONNull(data, pos) {
@@ -1826,6 +2500,20 @@ func (s *ReportDefs_HistoricalStats) UnmarshalJSONAt(data []byte, pos int) (int,
 				}
 				s.InboundCount = gt.Some(v)
 			}
+		case "labelActionCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.LabelActionCount = gt.Some(v)
+			}
 		case "pendingCount":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -1839,6 +2527,62 @@ func (s *ReportDefs_HistoricalStats) UnmarshalJSONAt(data []byte, pos int) (int,
 					return 0, err
 				}
 				s.PendingCount = gt.Some(v)
+			}
+		case "resolutionDurationSec":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ResolutionDurationSec = gt.Some(v)
+			}
+		case "resolutionSampleCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ResolutionSampleCount = gt.Some(v)
+			}
+		case "tagActionCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.TagActionCount = gt.Some(v)
+			}
+		case "takedownActionCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.TakedownActionCount = gt.Some(v)
 			}
 		default:
 			valueStart := pos
@@ -1856,14 +2600,28 @@ func (s *ReportDefs_HistoricalStats) UnmarshalJSONAt(data []byte, pos int) (int,
 //
 // Live statistics for reports for the current calendar day, filterable by queue, moderator, or report type.
 type ReportDefs_LiveStats struct {
-	LexiconTypeID      string            `json:"$type,omitempty"`
-	ActionRate         gt.Option[int64]  `json:"actionRate,omitzero"`         // Percentage of reports actioned (actionedCount / inboundCount * 100), rounded to nearest integer.
-	ActionedCount      gt.Option[int64]  `json:"actionedCount,omitzero"`      // Number of reports closed today.
-	AvgHandlingTimeSec gt.Option[int64]  `json:"avgHandlingTimeSec,omitzero"` // Average time in seconds from report creation (or moderator assignment) to close.
-	EscalatedCount     gt.Option[int64]  `json:"escalatedCount,omitzero"`     // Number of reports escalated today.
-	InboundCount       gt.Option[int64]  `json:"inboundCount,omitzero"`       // Reports received today.
-	LastUpdated        gt.Option[string] `json:"lastUpdated,omitzero"`        // When these statistics were last computed.
-	PendingCount       gt.Option[int64]  `json:"pendingCount,omitzero"`       // Number of reports currently not closed.
+	LexiconTypeID             string            `json:"$type,omitempty"`
+	AcknowledgedCount         gt.Option[int64]  `json:"acknowledgedCount,omitzero"`         // Number of closures whose last report action is not label, tag, or takedown.
+	ActionRate                gt.Option[int64]  `json:"actionRate,omitzero"`                // Percentage of closures actioned (actionedCount / closedCount * 100), rounded to nearest integer.
+	ActionedCount             gt.Option[int64]  `json:"actionedCount,omitzero"`             // Number of closures whose last report action is label, tag, or takedown.
+	AhtDurationSec            gt.Option[int64]  `json:"ahtDurationSec,omitzero"`            // Sum of report assignment-to-close seconds.
+	AhtSampleCount            gt.Option[int64]  `json:"ahtSampleCount,omitzero"`            // Number of assigned closed-report samples in ahtDurationSec.
+	AvgHandlingTimeSec        gt.Option[int64]  `json:"avgHandlingTimeSec,omitzero"`        // Average handling time in seconds from report assignment to close.
+	AvgResolutionTimeSec      gt.Option[int64]  `json:"avgResolutionTimeSec,omitzero"`      // Average resolution time in seconds from report creation to close.
+	ClosedCount               gt.Option[int64]  `json:"closedCount,omitzero"`               // Number of close transitions.
+	ClosureTargetMetCount     gt.Option[int64]  `json:"closureTargetMetCount,omitzero"`     // Reports whose closure meets their closure target.
+	ClosureTargetMetRate      gt.Option[int64]  `json:"closureTargetMetRate,omitzero"`      // Percent of reports meeting their closure target.
+	ClosureTargetMissedCount  gt.Option[int64]  `json:"closureTargetMissedCount,omitzero"`  // Reports whose closure exceeds their closure target.
+	ClosureTargetOverdueCount gt.Option[int64]  `json:"closureTargetOverdueCount,omitzero"` // Unmuted pending reports past their closure target.
+	EscalatedCount            gt.Option[int64]  `json:"escalatedCount,omitzero"`            // Number of reports escalated.
+	InboundCount              gt.Option[int64]  `json:"inboundCount,omitzero"`              // Reports received.
+	LabelActionCount          gt.Option[int64]  `json:"labelActionCount,omitzero"`          // Closures whose last report action is a label event.
+	LastUpdated               gt.Option[string] `json:"lastUpdated,omitzero"`               // When these statistics were last computed.
+	PendingCount              gt.Option[int64]  `json:"pendingCount,omitzero"`              // Number of unmuted reports currently not closed.
+	ResolutionDurationSec     gt.Option[int64]  `json:"resolutionDurationSec,omitzero"`     // Sum of report creation-to-close seconds.
+	ResolutionSampleCount     gt.Option[int64]  `json:"resolutionSampleCount,omitzero"`     // Number of closed-report samples in resolutionDurationSec.
+	TagActionCount            gt.Option[int64]  `json:"tagActionCount,omitzero"`            // Closures whose last report action is a tag event.
+	TakedownActionCount       gt.Option[int64]  `json:"takedownActionCount,omitzero"`       // Closures whose last report action is a takedown event.
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -1871,14 +2629,28 @@ type ReportDefs_LiveStats struct {
 
 // Precomputed CBOR key tokens for ReportDefs_LiveStats.
 var (
-	cborKey_ReportDefs_LiveStats_dollar_type        = cbor.AppendTextKey(nil, "$type")
-	cborKey_ReportDefs_LiveStats_actionRate         = cbor.AppendTextKey(nil, "actionRate")
-	cborKey_ReportDefs_LiveStats_lastUpdated        = cbor.AppendTextKey(nil, "lastUpdated")
-	cborKey_ReportDefs_LiveStats_inboundCount       = cbor.AppendTextKey(nil, "inboundCount")
-	cborKey_ReportDefs_LiveStats_pendingCount       = cbor.AppendTextKey(nil, "pendingCount")
-	cborKey_ReportDefs_LiveStats_actionedCount      = cbor.AppendTextKey(nil, "actionedCount")
-	cborKey_ReportDefs_LiveStats_escalatedCount     = cbor.AppendTextKey(nil, "escalatedCount")
-	cborKey_ReportDefs_LiveStats_avgHandlingTimeSec = cbor.AppendTextKey(nil, "avgHandlingTimeSec")
+	cborKey_ReportDefs_LiveStats_dollar_type               = cbor.AppendTextKey(nil, "$type")
+	cborKey_ReportDefs_LiveStats_actionRate                = cbor.AppendTextKey(nil, "actionRate")
+	cborKey_ReportDefs_LiveStats_closedCount               = cbor.AppendTextKey(nil, "closedCount")
+	cborKey_ReportDefs_LiveStats_lastUpdated               = cbor.AppendTextKey(nil, "lastUpdated")
+	cborKey_ReportDefs_LiveStats_inboundCount              = cbor.AppendTextKey(nil, "inboundCount")
+	cborKey_ReportDefs_LiveStats_pendingCount              = cbor.AppendTextKey(nil, "pendingCount")
+	cborKey_ReportDefs_LiveStats_actionedCount             = cbor.AppendTextKey(nil, "actionedCount")
+	cborKey_ReportDefs_LiveStats_ahtDurationSec            = cbor.AppendTextKey(nil, "ahtDurationSec")
+	cborKey_ReportDefs_LiveStats_ahtSampleCount            = cbor.AppendTextKey(nil, "ahtSampleCount")
+	cborKey_ReportDefs_LiveStats_escalatedCount            = cbor.AppendTextKey(nil, "escalatedCount")
+	cborKey_ReportDefs_LiveStats_tagActionCount            = cbor.AppendTextKey(nil, "tagActionCount")
+	cborKey_ReportDefs_LiveStats_labelActionCount          = cbor.AppendTextKey(nil, "labelActionCount")
+	cborKey_ReportDefs_LiveStats_acknowledgedCount         = cbor.AppendTextKey(nil, "acknowledgedCount")
+	cborKey_ReportDefs_LiveStats_avgHandlingTimeSec        = cbor.AppendTextKey(nil, "avgHandlingTimeSec")
+	cborKey_ReportDefs_LiveStats_takedownActionCount       = cbor.AppendTextKey(nil, "takedownActionCount")
+	cborKey_ReportDefs_LiveStats_avgResolutionTimeSec      = cbor.AppendTextKey(nil, "avgResolutionTimeSec")
+	cborKey_ReportDefs_LiveStats_closureTargetMetRate      = cbor.AppendTextKey(nil, "closureTargetMetRate")
+	cborKey_ReportDefs_LiveStats_closureTargetMetCount     = cbor.AppendTextKey(nil, "closureTargetMetCount")
+	cborKey_ReportDefs_LiveStats_resolutionDurationSec     = cbor.AppendTextKey(nil, "resolutionDurationSec")
+	cborKey_ReportDefs_LiveStats_resolutionSampleCount     = cbor.AppendTextKey(nil, "resolutionSampleCount")
+	cborKey_ReportDefs_LiveStats_closureTargetMissedCount  = cbor.AppendTextKey(nil, "closureTargetMissedCount")
+	cborKey_ReportDefs_LiveStats_closureTargetOverdueCount = cbor.AppendTextKey(nil, "closureTargetOverdueCount")
 )
 
 func (s *ReportDefs_LiveStats) MarshalCBOR() ([]byte, error) {
@@ -1893,6 +2665,9 @@ func (s *ReportDefs_LiveStats) AppendCBOR(buf []byte) ([]byte, error) {
 	if s.ActionRate.HasVal() {
 		n++
 	}
+	if s.ClosedCount.HasVal() {
+		n++
+	}
 	if s.LastUpdated.HasVal() {
 		n++
 	}
@@ -1905,10 +2680,49 @@ func (s *ReportDefs_LiveStats) AppendCBOR(buf []byte) ([]byte, error) {
 	if s.ActionedCount.HasVal() {
 		n++
 	}
+	if s.AhtDurationSec.HasVal() {
+		n++
+	}
+	if s.AhtSampleCount.HasVal() {
+		n++
+	}
 	if s.EscalatedCount.HasVal() {
 		n++
 	}
+	if s.TagActionCount.HasVal() {
+		n++
+	}
+	if s.LabelActionCount.HasVal() {
+		n++
+	}
+	if s.AcknowledgedCount.HasVal() {
+		n++
+	}
 	if s.AvgHandlingTimeSec.HasVal() {
+		n++
+	}
+	if s.TakedownActionCount.HasVal() {
+		n++
+	}
+	if s.AvgResolutionTimeSec.HasVal() {
+		n++
+	}
+	if s.ClosureTargetMetRate.HasVal() {
+		n++
+	}
+	if s.ClosureTargetMetCount.HasVal() {
+		n++
+	}
+	if s.ResolutionDurationSec.HasVal() {
+		n++
+	}
+	if s.ResolutionSampleCount.HasVal() {
+		n++
+	}
+	if s.ClosureTargetMissedCount.HasVal() {
+		n++
+	}
+	if s.ClosureTargetOverdueCount.HasVal() {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -1923,6 +2737,11 @@ func (s *ReportDefs_LiveStats) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.ActionRate.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_LiveStats_actionRate...)
 			buf = cbor.AppendInt(buf, s.ActionRate.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "closedCount", buf)
+		if s.ClosedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_closedCount...)
+			buf = cbor.AppendInt(buf, s.ClosedCount.Val())
 		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "lastUpdated", buf)
 		if s.LastUpdated.HasVal() {
@@ -1944,15 +2763,80 @@ func (s *ReportDefs_LiveStats) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_ReportDefs_LiveStats_actionedCount...)
 			buf = cbor.AppendInt(buf, s.ActionedCount.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "ahtDurationSec", buf)
+		if s.AhtDurationSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_ahtDurationSec...)
+			buf = cbor.AppendInt(buf, s.AhtDurationSec.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "ahtSampleCount", buf)
+		if s.AhtSampleCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_ahtSampleCount...)
+			buf = cbor.AppendInt(buf, s.AhtSampleCount.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "escalatedCount", buf)
 		if s.EscalatedCount.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_LiveStats_escalatedCount...)
 			buf = cbor.AppendInt(buf, s.EscalatedCount.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "tagActionCount", buf)
+		if s.TagActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_tagActionCount...)
+			buf = cbor.AppendInt(buf, s.TagActionCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "labelActionCount", buf)
+		if s.LabelActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_labelActionCount...)
+			buf = cbor.AppendInt(buf, s.LabelActionCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "acknowledgedCount", buf)
+		if s.AcknowledgedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_acknowledgedCount...)
+			buf = cbor.AppendInt(buf, s.AcknowledgedCount.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "avgHandlingTimeSec", buf)
 		if s.AvgHandlingTimeSec.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_LiveStats_avgHandlingTimeSec...)
 			buf = cbor.AppendInt(buf, s.AvgHandlingTimeSec.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "takedownActionCount", buf)
+		if s.TakedownActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_takedownActionCount...)
+			buf = cbor.AppendInt(buf, s.TakedownActionCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "avgResolutionTimeSec", buf)
+		if s.AvgResolutionTimeSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_avgResolutionTimeSec...)
+			buf = cbor.AppendInt(buf, s.AvgResolutionTimeSec.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "closureTargetMetRate", buf)
+		if s.ClosureTargetMetRate.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_closureTargetMetRate...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMetRate.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "closureTargetMetCount", buf)
+		if s.ClosureTargetMetCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_closureTargetMetCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMetCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "resolutionDurationSec", buf)
+		if s.ResolutionDurationSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_resolutionDurationSec...)
+			buf = cbor.AppendInt(buf, s.ResolutionDurationSec.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "resolutionSampleCount", buf)
+		if s.ResolutionSampleCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_resolutionSampleCount...)
+			buf = cbor.AppendInt(buf, s.ResolutionSampleCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "closureTargetMissedCount", buf)
+		if s.ClosureTargetMissedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_closureTargetMissedCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMissedCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "closureTargetOverdueCount", buf)
+		if s.ClosureTargetOverdueCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_closureTargetOverdueCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetOverdueCount.Val())
 		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
@@ -1963,6 +2847,10 @@ func (s *ReportDefs_LiveStats) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.ActionRate.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_LiveStats_actionRate...)
 			buf = cbor.AppendInt(buf, s.ActionRate.Val())
+		}
+		if s.ClosedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_closedCount...)
+			buf = cbor.AppendInt(buf, s.ClosedCount.Val())
 		}
 		if s.LastUpdated.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_LiveStats_lastUpdated...)
@@ -1980,13 +2868,65 @@ func (s *ReportDefs_LiveStats) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_ReportDefs_LiveStats_actionedCount...)
 			buf = cbor.AppendInt(buf, s.ActionedCount.Val())
 		}
+		if s.AhtDurationSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_ahtDurationSec...)
+			buf = cbor.AppendInt(buf, s.AhtDurationSec.Val())
+		}
+		if s.AhtSampleCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_ahtSampleCount...)
+			buf = cbor.AppendInt(buf, s.AhtSampleCount.Val())
+		}
 		if s.EscalatedCount.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_LiveStats_escalatedCount...)
 			buf = cbor.AppendInt(buf, s.EscalatedCount.Val())
 		}
+		if s.TagActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_tagActionCount...)
+			buf = cbor.AppendInt(buf, s.TagActionCount.Val())
+		}
+		if s.LabelActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_labelActionCount...)
+			buf = cbor.AppendInt(buf, s.LabelActionCount.Val())
+		}
+		if s.AcknowledgedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_acknowledgedCount...)
+			buf = cbor.AppendInt(buf, s.AcknowledgedCount.Val())
+		}
 		if s.AvgHandlingTimeSec.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_LiveStats_avgHandlingTimeSec...)
 			buf = cbor.AppendInt(buf, s.AvgHandlingTimeSec.Val())
+		}
+		if s.TakedownActionCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_takedownActionCount...)
+			buf = cbor.AppendInt(buf, s.TakedownActionCount.Val())
+		}
+		if s.AvgResolutionTimeSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_avgResolutionTimeSec...)
+			buf = cbor.AppendInt(buf, s.AvgResolutionTimeSec.Val())
+		}
+		if s.ClosureTargetMetRate.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_closureTargetMetRate...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMetRate.Val())
+		}
+		if s.ClosureTargetMetCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_closureTargetMetCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMetCount.Val())
+		}
+		if s.ResolutionDurationSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_resolutionDurationSec...)
+			buf = cbor.AppendInt(buf, s.ResolutionDurationSec.Val())
+		}
+		if s.ResolutionSampleCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_resolutionSampleCount...)
+			buf = cbor.AppendInt(buf, s.ResolutionSampleCount.Val())
+		}
+		if s.ClosureTargetMissedCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_closureTargetMissedCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetMissedCount.Val())
+		}
+		if s.ClosureTargetOverdueCount.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_LiveStats_closureTargetOverdueCount...)
+			buf = cbor.AppendInt(buf, s.ClosureTargetOverdueCount.Val())
 		}
 	}
 	return buf, nil
@@ -2057,7 +2997,18 @@ func (s *ReportDefs_LiveStats) UnmarshalCBORAt(data []byte, pos int) (int, error
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
 		case 11:
-			if string(data[keyStart:keyEnd]) == "lastUpdated" {
+			if string(data[keyStart:keyEnd]) == "closedCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ClosedCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "lastUpdated" {
 				if cbor.IsNull(data, pos) {
 					pos++
 				} else {
@@ -2128,7 +3079,29 @@ func (s *ReportDefs_LiveStats) UnmarshalCBORAt(data []byte, pos int) (int, error
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
 		case 14:
-			if string(data[keyStart:keyEnd]) == "escalatedCount" {
+			if string(data[keyStart:keyEnd]) == "ahtDurationSec" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AhtDurationSec = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "ahtSampleCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AhtSampleCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "escalatedCount" {
 				if cbor.IsNull(data, pos) {
 					pos++
 				} else {
@@ -2138,6 +3111,57 @@ func (s *ReportDefs_LiveStats) UnmarshalCBORAt(data []byte, pos int) (int, error
 						return 0, err
 					}
 					s.EscalatedCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "tagActionCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.TagActionCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 16:
+			if string(data[keyStart:keyEnd]) == "labelActionCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.LabelActionCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 17:
+			if string(data[keyStart:keyEnd]) == "acknowledgedCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AcknowledgedCount = gt.Some(v)
 				}
 			} else {
 				valueStart := pos
@@ -2167,6 +3191,139 @@ func (s *ReportDefs_LiveStats) UnmarshalCBORAt(data []byte, pos int) (int, error
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 19:
+			if string(data[keyStart:keyEnd]) == "takedownActionCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.TakedownActionCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 20:
+			if string(data[keyStart:keyEnd]) == "avgResolutionTimeSec" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AvgResolutionTimeSec = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "closureTargetMetRate" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ClosureTargetMetRate = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 21:
+			if string(data[keyStart:keyEnd]) == "closureTargetMetCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ClosureTargetMetCount = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "resolutionDurationSec" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ResolutionDurationSec = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "resolutionSampleCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ResolutionSampleCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 24:
+			if string(data[keyStart:keyEnd]) == "closureTargetMissedCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ClosureTargetMissedCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 25:
+			if string(data[keyStart:keyEnd]) == "closureTargetOverdueCount" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ClosureTargetOverdueCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipValue(data, pos)
@@ -2181,14 +3338,28 @@ func (s *ReportDefs_LiveStats) UnmarshalCBORAt(data []byte, pos int) (int, error
 
 // Precomputed JSON key tokens for ReportDefs_LiveStats.
 var (
-	jsonKey_ReportDefs_LiveStats_dollar_type        = []byte("\"$type\":")
-	jsonKey_ReportDefs_LiveStats_actionRate         = []byte("\"actionRate\":")
-	jsonKey_ReportDefs_LiveStats_actionedCount      = []byte("\"actionedCount\":")
-	jsonKey_ReportDefs_LiveStats_avgHandlingTimeSec = []byte("\"avgHandlingTimeSec\":")
-	jsonKey_ReportDefs_LiveStats_escalatedCount     = []byte("\"escalatedCount\":")
-	jsonKey_ReportDefs_LiveStats_inboundCount       = []byte("\"inboundCount\":")
-	jsonKey_ReportDefs_LiveStats_lastUpdated        = []byte("\"lastUpdated\":")
-	jsonKey_ReportDefs_LiveStats_pendingCount       = []byte("\"pendingCount\":")
+	jsonKey_ReportDefs_LiveStats_dollar_type               = []byte("\"$type\":")
+	jsonKey_ReportDefs_LiveStats_acknowledgedCount         = []byte("\"acknowledgedCount\":")
+	jsonKey_ReportDefs_LiveStats_actionRate                = []byte("\"actionRate\":")
+	jsonKey_ReportDefs_LiveStats_actionedCount             = []byte("\"actionedCount\":")
+	jsonKey_ReportDefs_LiveStats_ahtDurationSec            = []byte("\"ahtDurationSec\":")
+	jsonKey_ReportDefs_LiveStats_ahtSampleCount            = []byte("\"ahtSampleCount\":")
+	jsonKey_ReportDefs_LiveStats_avgHandlingTimeSec        = []byte("\"avgHandlingTimeSec\":")
+	jsonKey_ReportDefs_LiveStats_avgResolutionTimeSec      = []byte("\"avgResolutionTimeSec\":")
+	jsonKey_ReportDefs_LiveStats_closedCount               = []byte("\"closedCount\":")
+	jsonKey_ReportDefs_LiveStats_closureTargetMetCount     = []byte("\"closureTargetMetCount\":")
+	jsonKey_ReportDefs_LiveStats_closureTargetMetRate      = []byte("\"closureTargetMetRate\":")
+	jsonKey_ReportDefs_LiveStats_closureTargetMissedCount  = []byte("\"closureTargetMissedCount\":")
+	jsonKey_ReportDefs_LiveStats_closureTargetOverdueCount = []byte("\"closureTargetOverdueCount\":")
+	jsonKey_ReportDefs_LiveStats_escalatedCount            = []byte("\"escalatedCount\":")
+	jsonKey_ReportDefs_LiveStats_inboundCount              = []byte("\"inboundCount\":")
+	jsonKey_ReportDefs_LiveStats_labelActionCount          = []byte("\"labelActionCount\":")
+	jsonKey_ReportDefs_LiveStats_lastUpdated               = []byte("\"lastUpdated\":")
+	jsonKey_ReportDefs_LiveStats_pendingCount              = []byte("\"pendingCount\":")
+	jsonKey_ReportDefs_LiveStats_resolutionDurationSec     = []byte("\"resolutionDurationSec\":")
+	jsonKey_ReportDefs_LiveStats_resolutionSampleCount     = []byte("\"resolutionSampleCount\":")
+	jsonKey_ReportDefs_LiveStats_tagActionCount            = []byte("\"tagActionCount\":")
+	jsonKey_ReportDefs_LiveStats_takedownActionCount       = []byte("\"takedownActionCount\":")
 )
 
 func (s *ReportDefs_LiveStats) MarshalJSON() ([]byte, error) {
@@ -2204,6 +3375,14 @@ func (s *ReportDefs_LiveStats) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_ReportDefs_LiveStats_dollar_type...)
 		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if s.AcknowledgedCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_acknowledgedCount...)
+		buf = cbor.AppendJSONInt(buf, s.AcknowledgedCount.Val())
 		first = false
 	}
 	if s.ActionRate.HasVal() {
@@ -2222,12 +3401,76 @@ func (s *ReportDefs_LiveStats) AppendJSON(buf []byte) ([]byte, error) {
 		buf = cbor.AppendJSONInt(buf, s.ActionedCount.Val())
 		first = false
 	}
+	if s.AhtDurationSec.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_ahtDurationSec...)
+		buf = cbor.AppendJSONInt(buf, s.AhtDurationSec.Val())
+		first = false
+	}
+	if s.AhtSampleCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_ahtSampleCount...)
+		buf = cbor.AppendJSONInt(buf, s.AhtSampleCount.Val())
+		first = false
+	}
 	if s.AvgHandlingTimeSec.HasVal() {
 		if !first {
 			buf = append(buf, ',')
 		}
 		buf = append(buf, jsonKey_ReportDefs_LiveStats_avgHandlingTimeSec...)
 		buf = cbor.AppendJSONInt(buf, s.AvgHandlingTimeSec.Val())
+		first = false
+	}
+	if s.AvgResolutionTimeSec.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_avgResolutionTimeSec...)
+		buf = cbor.AppendJSONInt(buf, s.AvgResolutionTimeSec.Val())
+		first = false
+	}
+	if s.ClosedCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_closedCount...)
+		buf = cbor.AppendJSONInt(buf, s.ClosedCount.Val())
+		first = false
+	}
+	if s.ClosureTargetMetCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_closureTargetMetCount...)
+		buf = cbor.AppendJSONInt(buf, s.ClosureTargetMetCount.Val())
+		first = false
+	}
+	if s.ClosureTargetMetRate.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_closureTargetMetRate...)
+		buf = cbor.AppendJSONInt(buf, s.ClosureTargetMetRate.Val())
+		first = false
+	}
+	if s.ClosureTargetMissedCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_closureTargetMissedCount...)
+		buf = cbor.AppendJSONInt(buf, s.ClosureTargetMissedCount.Val())
+		first = false
+	}
+	if s.ClosureTargetOverdueCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_closureTargetOverdueCount...)
+		buf = cbor.AppendJSONInt(buf, s.ClosureTargetOverdueCount.Val())
 		first = false
 	}
 	if s.EscalatedCount.HasVal() {
@@ -2246,6 +3489,14 @@ func (s *ReportDefs_LiveStats) AppendJSON(buf []byte) ([]byte, error) {
 		buf = cbor.AppendJSONInt(buf, s.InboundCount.Val())
 		first = false
 	}
+	if s.LabelActionCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_labelActionCount...)
+		buf = cbor.AppendJSONInt(buf, s.LabelActionCount.Val())
+		first = false
+	}
 	if s.LastUpdated.HasVal() {
 		if !first {
 			buf = append(buf, ',')
@@ -2260,6 +3511,38 @@ func (s *ReportDefs_LiveStats) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_ReportDefs_LiveStats_pendingCount...)
 		buf = cbor.AppendJSONInt(buf, s.PendingCount.Val())
+		first = false
+	}
+	if s.ResolutionDurationSec.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_resolutionDurationSec...)
+		buf = cbor.AppendJSONInt(buf, s.ResolutionDurationSec.Val())
+		first = false
+	}
+	if s.ResolutionSampleCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_resolutionSampleCount...)
+		buf = cbor.AppendJSONInt(buf, s.ResolutionSampleCount.Val())
+		first = false
+	}
+	if s.TagActionCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_tagActionCount...)
+		buf = cbor.AppendJSONInt(buf, s.TagActionCount.Val())
+		first = false
+	}
+	if s.TakedownActionCount.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_LiveStats_takedownActionCount...)
+		buf = cbor.AppendJSONInt(buf, s.TakedownActionCount.Val())
 		first = false
 	}
 	for _, ef := range s.extra {
@@ -2307,6 +3590,20 @@ func (s *ReportDefs_LiveStats) UnmarshalJSONAt(data []byte, pos int) (int, error
 			if err != nil {
 				return 0, err
 			}
+		case "acknowledgedCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AcknowledgedCount = gt.Some(v)
+			}
 		case "actionRate":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -2335,6 +3632,34 @@ func (s *ReportDefs_LiveStats) UnmarshalJSONAt(data []byte, pos int) (int, error
 				}
 				s.ActionedCount = gt.Some(v)
 			}
+		case "ahtDurationSec":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AhtDurationSec = gt.Some(v)
+			}
+		case "ahtSampleCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AhtSampleCount = gt.Some(v)
+			}
 		case "avgHandlingTimeSec":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -2348,6 +3673,90 @@ func (s *ReportDefs_LiveStats) UnmarshalJSONAt(data []byte, pos int) (int, error
 					return 0, err
 				}
 				s.AvgHandlingTimeSec = gt.Some(v)
+			}
+		case "avgResolutionTimeSec":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AvgResolutionTimeSec = gt.Some(v)
+			}
+		case "closedCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ClosedCount = gt.Some(v)
+			}
+		case "closureTargetMetCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ClosureTargetMetCount = gt.Some(v)
+			}
+		case "closureTargetMetRate":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ClosureTargetMetRate = gt.Some(v)
+			}
+		case "closureTargetMissedCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ClosureTargetMissedCount = gt.Some(v)
+			}
+		case "closureTargetOverdueCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ClosureTargetOverdueCount = gt.Some(v)
 			}
 		case "escalatedCount":
 			if cbor.IsJSONNull(data, pos) {
@@ -2377,6 +3786,20 @@ func (s *ReportDefs_LiveStats) UnmarshalJSONAt(data []byte, pos int) (int, error
 				}
 				s.InboundCount = gt.Some(v)
 			}
+		case "labelActionCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.LabelActionCount = gt.Some(v)
+			}
 		case "lastUpdated":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -2404,6 +3827,62 @@ func (s *ReportDefs_LiveStats) UnmarshalJSONAt(data []byte, pos int) (int, error
 					return 0, err
 				}
 				s.PendingCount = gt.Some(v)
+			}
+		case "resolutionDurationSec":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ResolutionDurationSec = gt.Some(v)
+			}
+		case "resolutionSampleCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ResolutionSampleCount = gt.Some(v)
+			}
+		case "tagActionCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.TagActionCount = gt.Some(v)
+			}
+		case "takedownActionCount":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.TakedownActionCount = gt.Some(v)
 			}
 		default:
 			valueStart := pos
@@ -3126,13 +4605,14 @@ type ReportDefs_ReportActivityView struct {
 
 // ReportDefs_ReportActivityView_Activity is a union type.
 type ReportDefs_ReportActivityView_Activity struct {
-	ReportDefs_QueueActivity      gt.Ref[ReportDefs_QueueActivity]
-	ReportDefs_AssignmentActivity gt.Ref[ReportDefs_AssignmentActivity]
-	ReportDefs_EscalationActivity gt.Ref[ReportDefs_EscalationActivity]
-	ReportDefs_CloseActivity      gt.Ref[ReportDefs_CloseActivity]
-	ReportDefs_ReopenActivity     gt.Ref[ReportDefs_ReopenActivity]
-	ReportDefs_NoteActivity       gt.Ref[ReportDefs_NoteActivity]
-	Unknown                       gt.Ref[lextypes.UnknownUnionVariant]
+	ReportDefs_QueueActivity        gt.Ref[ReportDefs_QueueActivity]
+	ReportDefs_AssignmentActivity   gt.Ref[ReportDefs_AssignmentActivity]
+	ReportDefs_UnassignmentActivity gt.Ref[ReportDefs_UnassignmentActivity]
+	ReportDefs_EscalationActivity   gt.Ref[ReportDefs_EscalationActivity]
+	ReportDefs_CloseActivity        gt.Ref[ReportDefs_CloseActivity]
+	ReportDefs_ReopenActivity       gt.Ref[ReportDefs_ReopenActivity]
+	ReportDefs_NoteActivity         gt.Ref[ReportDefs_NoteActivity]
+	Unknown                         gt.Ref[lextypes.UnknownUnionVariant]
 }
 
 func (u ReportDefs_ReportActivityView_Activity) MarshalJSON() ([]byte, error) {
@@ -3148,6 +4628,11 @@ func (u ReportDefs_ReportActivityView_Activity) AppendJSON(buf []byte) ([]byte, 
 	if u.ReportDefs_AssignmentActivity.HasVal() {
 		v := *u.ReportDefs_AssignmentActivity.Val()
 		v.LexiconTypeID = "tools.ozone.report.defs#assignmentActivity"
+		return v.AppendJSON(buf)
+	}
+	if u.ReportDefs_UnassignmentActivity.HasVal() {
+		v := *u.ReportDefs_UnassignmentActivity.Val()
+		v.LexiconTypeID = "tools.ozone.report.defs#unassignmentActivity"
 		return v.AppendJSON(buf)
 	}
 	if u.ReportDefs_EscalationActivity.HasVal() {
@@ -3207,6 +4692,14 @@ func (u *ReportDefs_ReportActivityView_Activity) UnmarshalJSONAt(data []byte, po
 		}
 		u.ReportDefs_AssignmentActivity = gt.SomeRef(v)
 		return endPos, nil
+	case "tools.ozone.report.defs#unassignmentActivity":
+		var v ReportDefs_UnassignmentActivity
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.ReportDefs_UnassignmentActivity = gt.SomeRef(v)
+		return endPos, nil
 	case "tools.ozone.report.defs#escalationActivity":
 		var v ReportDefs_EscalationActivity
 		endPos, err = v.UnmarshalJSONAt(data, pos)
@@ -3258,6 +4751,11 @@ func (u ReportDefs_ReportActivityView_Activity) AppendCBOR(buf []byte) ([]byte, 
 	if u.ReportDefs_AssignmentActivity.HasVal() {
 		v := *u.ReportDefs_AssignmentActivity.Val()
 		v.LexiconTypeID = "tools.ozone.report.defs#assignmentActivity"
+		return v.AppendCBOR(buf)
+	}
+	if u.ReportDefs_UnassignmentActivity.HasVal() {
+		v := *u.ReportDefs_UnassignmentActivity.Val()
+		v.LexiconTypeID = "tools.ozone.report.defs#unassignmentActivity"
 		return v.AppendCBOR(buf)
 	}
 	if u.ReportDefs_EscalationActivity.HasVal() {
@@ -3315,6 +4813,14 @@ func (u *ReportDefs_ReportActivityView_Activity) UnmarshalCBORAt(data []byte, po
 			return 0, err
 		}
 		u.ReportDefs_AssignmentActivity = gt.SomeRef(v)
+		return pos, nil
+	case "tools.ozone.report.defs#unassignmentActivity":
+		var v ReportDefs_UnassignmentActivity
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.ReportDefs_UnassignmentActivity = gt.SomeRef(v)
 		return pos, nil
 	case "tools.ozone.report.defs#escalationActivity":
 		var v ReportDefs_EscalationActivity
@@ -4359,27 +5865,32 @@ func (s *ReportDefs_ReportAssignment) UnmarshalJSONAt(data []byte, pos int) (int
 
 // ReportDefs_ReportView is a "reportView" in the tools.ozone.report.defs schema.
 type ReportDefs_ReportView struct {
-	LexiconTypeID      string                                      `json:"$type,omitempty"`
-	ActionEventIds     []int64                                     `json:"actionEventIds,omitempty"`    // Array of moderation event IDs representing actions taken on this report (sorted DESC, most recent...
-	ActionNote         gt.Option[string]                           `json:"actionNote,omitzero"`         // Note sent to reporter when report was actioned
-	Actions            []ModerationDefs_ModEventView               `json:"actions,omitempty"`           // Optional: expanded action events
-	Assignment         gt.Option[ReportDefs_ReportAssignment]      `json:"assignment,omitzero"`         // Information about moderator currently assigned to this report (if any)
-	Comment            gt.Option[string]                           `json:"comment,omitzero"`            // Comment provided by the reporter
-	CreatedAt          string                                      `json:"createdAt"`                   // When the report was created
-	EventId            int64                                       `json:"eventId"`                     // ID of the moderation event that created this report
-	Id                 int64                                       `json:"id"`                          // Report ID
-	IsAutomated        gt.Option[bool]                             `json:"isAutomated,omitzero"`        // Whether this report was emitted by automated tooling.
-	IsMuted            gt.Option[bool]                             `json:"isMuted,omitzero"`            // Whether this report is muted. A report is muted if the reporter was muted or the subject was mute...
-	Queue              gt.Option[QueueDefs_QueueView]              `json:"queue,omitzero"`              // The queue this report is assigned to (if any)
-	QueuedAt           gt.Option[string]                           `json:"queuedAt,omitzero"`           // When the report was assigned to its current queue
-	RelatedReportCount gt.Option[int64]                            `json:"relatedReportCount,omitzero"` // Number of other pending reports on the same subject
-	ReportType         comatproto.ModerationDefs_ReasonType        `json:"reportType"`                  // Type of report
-	ReportedBy         string                                      `json:"reportedBy"`                  // DID of the user who made the report
-	Reporter           ModerationDefs_SubjectView                  `json:"reporter"`                    // Full subject view of the reporter account
-	Status             string                                      `json:"status"`                      // Current status of the report
-	Subject            ModerationDefs_SubjectView                  `json:"subject"`                     // The subject that was reported with full details
-	SubjectStatus      gt.Option[ModerationDefs_SubjectStatusView] `json:"subjectStatus,omitzero"`      // Current status of the reported subject
-	UpdatedAt          gt.Option[string]                           `json:"updatedAt,omitzero"`          // When the report was last updated
+	LexiconTypeID         string                                      `json:"$type,omitempty"`
+	ActionEventIds        []int64                                     `json:"actionEventIds,omitempty"`       // Array of moderation event IDs representing actions taken on this report, in append order (most re...
+	ActionNote            gt.Option[string]                           `json:"actionNote,omitzero"`            // Note sent to reporter when report was actioned
+	Actions               []ModerationDefs_ModEventView               `json:"actions,omitempty"`              // Optional: expanded action events
+	Assignment            gt.Option[ReportDefs_ReportAssignment]      `json:"assignment,omitzero"`            // Information about moderator currently assigned to this report (if any)
+	Comment               gt.Option[string]                           `json:"comment,omitzero"`               // Comment provided by the reporter
+	CreatedAt             string                                      `json:"createdAt"`                      // When the report was created
+	EventId               int64                                       `json:"eventId"`                        // ID of the moderation event that created this report
+	Id                    int64                                       `json:"id"`                             // Report ID
+	IsAutomated           gt.Option[bool]                             `json:"isAutomated,omitzero"`           // Whether this report was emitted by automated tooling.
+	IsMuted               gt.Option[bool]                             `json:"isMuted,omitzero"`               // Whether this report is muted. A report is muted if the reporter was muted or the subject was mute...
+	PriorityLevel         gt.Option[string]                           `json:"priorityLevel,omitzero"`         // Priority level assigned to the report.
+	PriorityScore         gt.Option[int64]                            `json:"priorityScore,omitzero"`         // Report priority score. Higher scores have higher priority.
+	PriorityTargetMet     gt.Option[bool]                             `json:"priorityTargetMet,omitzero"`     // Whether the current closure occurred within the report's snapshotted target.
+	PriorityTargetMinutes gt.Option[int64]                            `json:"priorityTargetMinutes,omitzero"` // Target resolution duration in minutes.
+	Queue                 gt.Option[QueueDefs_QueueView]              `json:"queue,omitzero"`                 // The queue this report is assigned to (if any)
+	QueuedAt              gt.Option[string]                           `json:"queuedAt,omitzero"`              // When the report was assigned to its current queue
+	RelatedReportCount    gt.Option[int64]                            `json:"relatedReportCount,omitzero"`    // Number of other pending reports on the same subject
+	ReportType            comatproto.ModerationDefs_ReasonType        `json:"reportType"`                     // Type of report
+	ReportedBy            string                                      `json:"reportedBy"`                     // DID of the user who made the report
+	Reporter              ModerationDefs_SubjectView                  `json:"reporter"`                       // Full subject view of the reporter account
+	ResolutionTimeSec     gt.Option[int64]                            `json:"resolutionTimeSec,omitzero"`     // Time from report creation to its last closure.
+	Status                string                                      `json:"status"`                         // Current status of the report
+	Subject               ModerationDefs_SubjectView                  `json:"subject"`                        // The subject that was reported with full details
+	SubjectStatus         gt.Option[ModerationDefs_SubjectStatusView] `json:"subjectStatus,omitzero"`         // Current status of the reported subject
+	UpdatedAt             gt.Option[string]                           `json:"updatedAt,omitzero"`             // When the report was last updated
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -4387,27 +5898,32 @@ type ReportDefs_ReportView struct {
 
 // Precomputed CBOR key tokens for ReportDefs_ReportView.
 var (
-	cborKey_ReportDefs_ReportView_id                 = cbor.AppendTextKey(nil, "id")
-	cborKey_ReportDefs_ReportView_dollar_type        = cbor.AppendTextKey(nil, "$type")
-	cborKey_ReportDefs_ReportView_queue              = cbor.AppendTextKey(nil, "queue")
-	cborKey_ReportDefs_ReportView_status             = cbor.AppendTextKey(nil, "status")
-	cborKey_ReportDefs_ReportView_actions            = cbor.AppendTextKey(nil, "actions")
-	cborKey_ReportDefs_ReportView_comment            = cbor.AppendTextKey(nil, "comment")
-	cborKey_ReportDefs_ReportView_eventId            = cbor.AppendTextKey(nil, "eventId")
-	cborKey_ReportDefs_ReportView_isMuted            = cbor.AppendTextKey(nil, "isMuted")
-	cborKey_ReportDefs_ReportView_subject            = cbor.AppendTextKey(nil, "subject")
-	cborKey_ReportDefs_ReportView_queuedAt           = cbor.AppendTextKey(nil, "queuedAt")
-	cborKey_ReportDefs_ReportView_reporter           = cbor.AppendTextKey(nil, "reporter")
-	cborKey_ReportDefs_ReportView_createdAt          = cbor.AppendTextKey(nil, "createdAt")
-	cborKey_ReportDefs_ReportView_updatedAt          = cbor.AppendTextKey(nil, "updatedAt")
-	cborKey_ReportDefs_ReportView_actionNote         = cbor.AppendTextKey(nil, "actionNote")
-	cborKey_ReportDefs_ReportView_assignment         = cbor.AppendTextKey(nil, "assignment")
-	cborKey_ReportDefs_ReportView_reportType         = cbor.AppendTextKey(nil, "reportType")
-	cborKey_ReportDefs_ReportView_reportedBy         = cbor.AppendTextKey(nil, "reportedBy")
-	cborKey_ReportDefs_ReportView_isAutomated        = cbor.AppendTextKey(nil, "isAutomated")
-	cborKey_ReportDefs_ReportView_subjectStatus      = cbor.AppendTextKey(nil, "subjectStatus")
-	cborKey_ReportDefs_ReportView_actionEventIds     = cbor.AppendTextKey(nil, "actionEventIds")
-	cborKey_ReportDefs_ReportView_relatedReportCount = cbor.AppendTextKey(nil, "relatedReportCount")
+	cborKey_ReportDefs_ReportView_id                    = cbor.AppendTextKey(nil, "id")
+	cborKey_ReportDefs_ReportView_dollar_type           = cbor.AppendTextKey(nil, "$type")
+	cborKey_ReportDefs_ReportView_queue                 = cbor.AppendTextKey(nil, "queue")
+	cborKey_ReportDefs_ReportView_status                = cbor.AppendTextKey(nil, "status")
+	cborKey_ReportDefs_ReportView_actions               = cbor.AppendTextKey(nil, "actions")
+	cborKey_ReportDefs_ReportView_comment               = cbor.AppendTextKey(nil, "comment")
+	cborKey_ReportDefs_ReportView_eventId               = cbor.AppendTextKey(nil, "eventId")
+	cborKey_ReportDefs_ReportView_isMuted               = cbor.AppendTextKey(nil, "isMuted")
+	cborKey_ReportDefs_ReportView_subject               = cbor.AppendTextKey(nil, "subject")
+	cborKey_ReportDefs_ReportView_queuedAt              = cbor.AppendTextKey(nil, "queuedAt")
+	cborKey_ReportDefs_ReportView_reporter              = cbor.AppendTextKey(nil, "reporter")
+	cborKey_ReportDefs_ReportView_createdAt             = cbor.AppendTextKey(nil, "createdAt")
+	cborKey_ReportDefs_ReportView_updatedAt             = cbor.AppendTextKey(nil, "updatedAt")
+	cborKey_ReportDefs_ReportView_actionNote            = cbor.AppendTextKey(nil, "actionNote")
+	cborKey_ReportDefs_ReportView_assignment            = cbor.AppendTextKey(nil, "assignment")
+	cborKey_ReportDefs_ReportView_reportType            = cbor.AppendTextKey(nil, "reportType")
+	cborKey_ReportDefs_ReportView_reportedBy            = cbor.AppendTextKey(nil, "reportedBy")
+	cborKey_ReportDefs_ReportView_isAutomated           = cbor.AppendTextKey(nil, "isAutomated")
+	cborKey_ReportDefs_ReportView_priorityLevel         = cbor.AppendTextKey(nil, "priorityLevel")
+	cborKey_ReportDefs_ReportView_priorityScore         = cbor.AppendTextKey(nil, "priorityScore")
+	cborKey_ReportDefs_ReportView_subjectStatus         = cbor.AppendTextKey(nil, "subjectStatus")
+	cborKey_ReportDefs_ReportView_actionEventIds        = cbor.AppendTextKey(nil, "actionEventIds")
+	cborKey_ReportDefs_ReportView_priorityTargetMet     = cbor.AppendTextKey(nil, "priorityTargetMet")
+	cborKey_ReportDefs_ReportView_resolutionTimeSec     = cbor.AppendTextKey(nil, "resolutionTimeSec")
+	cborKey_ReportDefs_ReportView_relatedReportCount    = cbor.AppendTextKey(nil, "relatedReportCount")
+	cborKey_ReportDefs_ReportView_priorityTargetMinutes = cbor.AppendTextKey(nil, "priorityTargetMinutes")
 )
 
 func (s *ReportDefs_ReportView) MarshalCBOR() ([]byte, error) {
@@ -4446,13 +5962,28 @@ func (s *ReportDefs_ReportView) AppendCBOR(buf []byte) ([]byte, error) {
 	if s.IsAutomated.HasVal() {
 		n++
 	}
+	if s.PriorityLevel.HasVal() {
+		n++
+	}
+	if s.PriorityScore.HasVal() {
+		n++
+	}
 	if s.SubjectStatus.HasVal() {
 		n++
 	}
 	if len(s.ActionEventIds) > 0 {
 		n++
 	}
+	if s.PriorityTargetMet.HasVal() {
+		n++
+	}
+	if s.ResolutionTimeSec.HasVal() {
+		n++
+	}
 	if s.RelatedReportCount.HasVal() {
+		n++
+	}
+	if s.PriorityTargetMinutes.HasVal() {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -4569,6 +6100,16 @@ func (s *ReportDefs_ReportView) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_ReportDefs_ReportView_isAutomated...)
 			buf = cbor.AppendBool(buf, s.IsAutomated.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "priorityLevel", buf)
+		if s.PriorityLevel.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_ReportView_priorityLevel...)
+			buf = cbor.AppendText(buf, s.PriorityLevel.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "priorityScore", buf)
+		if s.PriorityScore.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_ReportView_priorityScore...)
+			buf = cbor.AppendInt(buf, s.PriorityScore.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "subjectStatus", buf)
 		if s.SubjectStatus.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_ReportView_subjectStatus...)
@@ -4591,10 +6132,25 @@ func (s *ReportDefs_ReportView) AppendCBOR(buf []byte) ([]byte, error) {
 				buf = cbor.AppendInt(buf, item)
 			}
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "priorityTargetMet", buf)
+		if s.PriorityTargetMet.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_ReportView_priorityTargetMet...)
+			buf = cbor.AppendBool(buf, s.PriorityTargetMet.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "resolutionTimeSec", buf)
+		if s.ResolutionTimeSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_ReportView_resolutionTimeSec...)
+			buf = cbor.AppendInt(buf, s.ResolutionTimeSec.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "relatedReportCount", buf)
 		if s.RelatedReportCount.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_ReportView_relatedReportCount...)
 			buf = cbor.AppendInt(buf, s.RelatedReportCount.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "priorityTargetMinutes", buf)
+		if s.PriorityTargetMinutes.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_ReportView_priorityTargetMinutes...)
+			buf = cbor.AppendInt(buf, s.PriorityTargetMinutes.Val())
 		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
@@ -4691,6 +6247,14 @@ func (s *ReportDefs_ReportView) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_ReportDefs_ReportView_isAutomated...)
 			buf = cbor.AppendBool(buf, s.IsAutomated.Val())
 		}
+		if s.PriorityLevel.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_ReportView_priorityLevel...)
+			buf = cbor.AppendText(buf, s.PriorityLevel.Val())
+		}
+		if s.PriorityScore.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_ReportView_priorityScore...)
+			buf = cbor.AppendInt(buf, s.PriorityScore.Val())
+		}
 		if s.SubjectStatus.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_ReportView_subjectStatus...)
 			{
@@ -4711,9 +6275,21 @@ func (s *ReportDefs_ReportView) AppendCBOR(buf []byte) ([]byte, error) {
 				buf = cbor.AppendInt(buf, item)
 			}
 		}
+		if s.PriorityTargetMet.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_ReportView_priorityTargetMet...)
+			buf = cbor.AppendBool(buf, s.PriorityTargetMet.Val())
+		}
+		if s.ResolutionTimeSec.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_ReportView_resolutionTimeSec...)
+			buf = cbor.AppendInt(buf, s.ResolutionTimeSec.Val())
+		}
 		if s.RelatedReportCount.HasVal() {
 			buf = append(buf, cborKey_ReportDefs_ReportView_relatedReportCount...)
 			buf = cbor.AppendInt(buf, s.RelatedReportCount.Val())
+		}
+		if s.PriorityTargetMinutes.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_ReportView_priorityTargetMinutes...)
+			buf = cbor.AppendInt(buf, s.PriorityTargetMinutes.Val())
 		}
 	}
 	return buf, nil
@@ -4973,7 +6549,29 @@ func (s *ReportDefs_ReportView) UnmarshalCBORAt(data []byte, pos int) (int, erro
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
 		case 13:
-			if string(data[keyStart:keyEnd]) == "subjectStatus" {
+			if string(data[keyStart:keyEnd]) == "priorityLevel" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.PriorityLevel = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "priorityScore" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.PriorityScore = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "subjectStatus" {
 				if cbor.IsNull(data, pos) {
 					pos++
 				} else {
@@ -5019,6 +6617,37 @@ func (s *ReportDefs_ReportView) UnmarshalCBORAt(data []byte, pos int) (int, erro
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 17:
+			if string(data[keyStart:keyEnd]) == "priorityTargetMet" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v bool
+					v, pos, err = cbor.ReadBool(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.PriorityTargetMet = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "resolutionTimeSec" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ResolutionTimeSec = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 18:
 			if string(data[keyStart:keyEnd]) == "relatedReportCount" {
 				if cbor.IsNull(data, pos) {
@@ -5030,6 +6659,26 @@ func (s *ReportDefs_ReportView) UnmarshalCBORAt(data []byte, pos int) (int, erro
 						return 0, err
 					}
 					s.RelatedReportCount = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 21:
+			if string(data[keyStart:keyEnd]) == "priorityTargetMinutes" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.PriorityTargetMinutes = gt.Some(v)
 				}
 			} else {
 				valueStart := pos
@@ -5053,27 +6702,32 @@ func (s *ReportDefs_ReportView) UnmarshalCBORAt(data []byte, pos int) (int, erro
 
 // Precomputed JSON key tokens for ReportDefs_ReportView.
 var (
-	jsonKey_ReportDefs_ReportView_dollar_type        = []byte("\"$type\":")
-	jsonKey_ReportDefs_ReportView_actionEventIds     = []byte("\"actionEventIds\":")
-	jsonKey_ReportDefs_ReportView_actionNote         = []byte("\"actionNote\":")
-	jsonKey_ReportDefs_ReportView_actions            = []byte("\"actions\":")
-	jsonKey_ReportDefs_ReportView_assignment         = []byte("\"assignment\":")
-	jsonKey_ReportDefs_ReportView_comment            = []byte("\"comment\":")
-	jsonKey_ReportDefs_ReportView_createdAt          = []byte("\"createdAt\":")
-	jsonKey_ReportDefs_ReportView_eventId            = []byte("\"eventId\":")
-	jsonKey_ReportDefs_ReportView_id                 = []byte("\"id\":")
-	jsonKey_ReportDefs_ReportView_isAutomated        = []byte("\"isAutomated\":")
-	jsonKey_ReportDefs_ReportView_isMuted            = []byte("\"isMuted\":")
-	jsonKey_ReportDefs_ReportView_queue              = []byte("\"queue\":")
-	jsonKey_ReportDefs_ReportView_queuedAt           = []byte("\"queuedAt\":")
-	jsonKey_ReportDefs_ReportView_relatedReportCount = []byte("\"relatedReportCount\":")
-	jsonKey_ReportDefs_ReportView_reportType         = []byte("\"reportType\":")
-	jsonKey_ReportDefs_ReportView_reportedBy         = []byte("\"reportedBy\":")
-	jsonKey_ReportDefs_ReportView_reporter           = []byte("\"reporter\":")
-	jsonKey_ReportDefs_ReportView_status             = []byte("\"status\":")
-	jsonKey_ReportDefs_ReportView_subject            = []byte("\"subject\":")
-	jsonKey_ReportDefs_ReportView_subjectStatus      = []byte("\"subjectStatus\":")
-	jsonKey_ReportDefs_ReportView_updatedAt          = []byte("\"updatedAt\":")
+	jsonKey_ReportDefs_ReportView_dollar_type           = []byte("\"$type\":")
+	jsonKey_ReportDefs_ReportView_actionEventIds        = []byte("\"actionEventIds\":")
+	jsonKey_ReportDefs_ReportView_actionNote            = []byte("\"actionNote\":")
+	jsonKey_ReportDefs_ReportView_actions               = []byte("\"actions\":")
+	jsonKey_ReportDefs_ReportView_assignment            = []byte("\"assignment\":")
+	jsonKey_ReportDefs_ReportView_comment               = []byte("\"comment\":")
+	jsonKey_ReportDefs_ReportView_createdAt             = []byte("\"createdAt\":")
+	jsonKey_ReportDefs_ReportView_eventId               = []byte("\"eventId\":")
+	jsonKey_ReportDefs_ReportView_id                    = []byte("\"id\":")
+	jsonKey_ReportDefs_ReportView_isAutomated           = []byte("\"isAutomated\":")
+	jsonKey_ReportDefs_ReportView_isMuted               = []byte("\"isMuted\":")
+	jsonKey_ReportDefs_ReportView_priorityLevel         = []byte("\"priorityLevel\":")
+	jsonKey_ReportDefs_ReportView_priorityScore         = []byte("\"priorityScore\":")
+	jsonKey_ReportDefs_ReportView_priorityTargetMet     = []byte("\"priorityTargetMet\":")
+	jsonKey_ReportDefs_ReportView_priorityTargetMinutes = []byte("\"priorityTargetMinutes\":")
+	jsonKey_ReportDefs_ReportView_queue                 = []byte("\"queue\":")
+	jsonKey_ReportDefs_ReportView_queuedAt              = []byte("\"queuedAt\":")
+	jsonKey_ReportDefs_ReportView_relatedReportCount    = []byte("\"relatedReportCount\":")
+	jsonKey_ReportDefs_ReportView_reportType            = []byte("\"reportType\":")
+	jsonKey_ReportDefs_ReportView_reportedBy            = []byte("\"reportedBy\":")
+	jsonKey_ReportDefs_ReportView_reporter              = []byte("\"reporter\":")
+	jsonKey_ReportDefs_ReportView_resolutionTimeSec     = []byte("\"resolutionTimeSec\":")
+	jsonKey_ReportDefs_ReportView_status                = []byte("\"status\":")
+	jsonKey_ReportDefs_ReportView_subject               = []byte("\"subject\":")
+	jsonKey_ReportDefs_ReportView_subjectStatus         = []byte("\"subjectStatus\":")
+	jsonKey_ReportDefs_ReportView_updatedAt             = []byte("\"updatedAt\":")
 )
 
 func (s *ReportDefs_ReportView) MarshalJSON() ([]byte, error) {
@@ -5192,6 +6846,38 @@ func (s *ReportDefs_ReportView) AppendJSON(buf []byte) ([]byte, error) {
 		buf = cbor.AppendJSONBool(buf, s.IsMuted.Val())
 		first = false
 	}
+	if s.PriorityLevel.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_ReportView_priorityLevel...)
+		buf = cbor.AppendJSONString(buf, s.PriorityLevel.Val())
+		first = false
+	}
+	if s.PriorityScore.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_ReportView_priorityScore...)
+		buf = cbor.AppendJSONInt(buf, s.PriorityScore.Val())
+		first = false
+	}
+	if s.PriorityTargetMet.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_ReportView_priorityTargetMet...)
+		buf = cbor.AppendJSONBool(buf, s.PriorityTargetMet.Val())
+		first = false
+	}
+	if s.PriorityTargetMinutes.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_ReportView_priorityTargetMinutes...)
+		buf = cbor.AppendJSONInt(buf, s.PriorityTargetMinutes.Val())
+		first = false
+	}
 	if s.Queue.HasVal() {
 		if !first {
 			buf = append(buf, ',')
@@ -5249,6 +6935,14 @@ func (s *ReportDefs_ReportView) AppendJSON(buf []byte) ([]byte, error) {
 		}
 	}
 	first = false
+	if s.ResolutionTimeSec.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_ReportView_resolutionTimeSec...)
+		buf = cbor.AppendJSONInt(buf, s.ResolutionTimeSec.Val())
+		first = false
+	}
 	if !first {
 		buf = append(buf, ',')
 	}
@@ -5476,6 +7170,62 @@ func (s *ReportDefs_ReportView) UnmarshalJSONAt(data []byte, pos int) (int, erro
 				}
 				s.IsMuted = gt.Some(v)
 			}
+		case "priorityLevel":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.PriorityLevel = gt.Some(v)
+			}
+		case "priorityScore":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.PriorityScore = gt.Some(v)
+			}
+		case "priorityTargetMet":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v bool
+				v, pos, err = cbor.ReadJSONBool(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.PriorityTargetMet = gt.Some(v)
+			}
+		case "priorityTargetMinutes":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.PriorityTargetMinutes = gt.Some(v)
+			}
 		case "queue":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -5533,6 +7283,20 @@ func (s *ReportDefs_ReportView) UnmarshalJSONAt(data []byte, pos int) (int, erro
 			if err != nil {
 				return 0, err
 			}
+		case "resolutionTimeSec":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ResolutionTimeSec = gt.Some(v)
+			}
 		case "status":
 			s.Status, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -5570,6 +7334,295 @@ func (s *ReportDefs_ReportView) UnmarshalJSONAt(data []byte, pos int) (int, erro
 					return 0, err
 				}
 				s.UpdatedAt = gt.Some(v)
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipJSONValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+		}
+		pos = cbor.SkipJSONComma(data, pos)
+	}
+}
+
+// ReportDefs_UnassignmentActivity is a "unassignmentActivity" in the tools.ozone.report.defs schema.
+//
+// Activity recording a moderator being unassigned from a report.
+type ReportDefs_UnassignmentActivity struct {
+	LexiconTypeID  string            `json:"$type,omitempty"`
+	NextStatus     gt.Option[string] `json:"nextStatus,omitzero"`     // The report's status immediately after the moderator was unassigned. May equal previousStatus if u...
+	PreviousStatus gt.Option[string] `json:"previousStatus,omitzero"` // The report's status immediately before the moderator was unassigned. May be absent on older activ...
+
+	// extra preserves unknown fields for same-format round-trips.
+	extra []extraField
+}
+
+// Precomputed CBOR key tokens for ReportDefs_UnassignmentActivity.
+var (
+	cborKey_ReportDefs_UnassignmentActivity_dollar_type    = cbor.AppendTextKey(nil, "$type")
+	cborKey_ReportDefs_UnassignmentActivity_nextStatus     = cbor.AppendTextKey(nil, "nextStatus")
+	cborKey_ReportDefs_UnassignmentActivity_previousStatus = cbor.AppendTextKey(nil, "previousStatus")
+)
+
+func (s *ReportDefs_UnassignmentActivity) MarshalCBOR() ([]byte, error) {
+	return s.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (s *ReportDefs_UnassignmentActivity) AppendCBOR(buf []byte) ([]byte, error) {
+	n := 0 + countExtra(s.extra, extraEncodingCBOR)
+	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.NextStatus.HasVal() {
+		n++
+	}
+	if s.PreviousStatus.HasVal() {
+		n++
+	}
+	buf = cbor.AppendMapHeader(buf, uint64(n))
+	if len(s.extra) > 0 {
+		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_ReportDefs_UnassignmentActivity_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "nextStatus", buf)
+		if s.NextStatus.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_UnassignmentActivity_nextStatus...)
+			buf = cbor.AppendText(buf, s.NextStatus.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "previousStatus", buf)
+		if s.PreviousStatus.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_UnassignmentActivity_previousStatus...)
+			buf = cbor.AppendText(buf, s.PreviousStatus.Val())
+		}
+		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
+	} else {
+		if s.LexiconTypeID != "" {
+			buf = append(buf, cborKey_ReportDefs_UnassignmentActivity_dollar_type...)
+			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		if s.NextStatus.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_UnassignmentActivity_nextStatus...)
+			buf = cbor.AppendText(buf, s.NextStatus.Val())
+		}
+		if s.PreviousStatus.HasVal() {
+			buf = append(buf, cborKey_ReportDefs_UnassignmentActivity_previousStatus...)
+			buf = cbor.AppendText(buf, s.PreviousStatus.Val())
+		}
+	}
+	return buf, nil
+}
+
+func (s *ReportDefs_UnassignmentActivity) UnmarshalCBOR(data []byte) error {
+	pos, err := s.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (s *ReportDefs_UnassignmentActivity) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingCBOR)
+	count, pos, err := cbor.ReadMapHeader(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	var prevKeyStart, prevKeyEnd int
+	keyOrderValid := false
+	for i := uint64(0); i < count; i++ {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		if keyOrderValid {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return 0, err
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		keyOrderValid = true
+		pos = newPos
+		switch keyEnd - keyStart {
+		case 5:
+			if string(data[keyStart:keyEnd]) == "$type" {
+				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 10:
+			if string(data[keyStart:keyEnd]) == "nextStatus" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.NextStatus = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 14:
+			if string(data[keyStart:keyEnd]) == "previousStatus" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.PreviousStatus = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		default:
+			valueStart := pos
+			pos, err = cbor.SkipValue(data, pos)
+			if err != nil {
+				return 0, err
+			}
+			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+		}
+	}
+	return pos, nil
+}
+
+// Precomputed JSON key tokens for ReportDefs_UnassignmentActivity.
+var (
+	jsonKey_ReportDefs_UnassignmentActivity_dollar_type    = []byte("\"$type\":")
+	jsonKey_ReportDefs_UnassignmentActivity_nextStatus     = []byte("\"nextStatus\":")
+	jsonKey_ReportDefs_UnassignmentActivity_previousStatus = []byte("\"previousStatus\":")
+)
+
+func (s *ReportDefs_UnassignmentActivity) MarshalJSON() ([]byte, error) {
+	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *ReportDefs_UnassignmentActivity) AppendJSON(buf []byte) ([]byte, error) {
+	buf = append(buf, '{')
+	first := true
+	if s.LexiconTypeID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_UnassignmentActivity_dollar_type...)
+		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if s.NextStatus.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_UnassignmentActivity_nextStatus...)
+		buf = cbor.AppendJSONString(buf, s.NextStatus.Val())
+		first = false
+	}
+	if s.PreviousStatus.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportDefs_UnassignmentActivity_previousStatus...)
+		buf = cbor.AppendJSONString(buf, s.PreviousStatus.Val())
+		first = false
+	}
+	for _, ef := range s.extra {
+		if ef.Encoding != extraEncodingJSON {
+			continue
+		}
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = cbor.AppendJSONString(buf, ef.Key)
+		buf = append(buf, ':')
+		buf = append(buf, ef.Value...)
+		first = false
+	}
+	buf = append(buf, '}')
+	return buf, nil
+}
+
+func (s *ReportDefs_UnassignmentActivity) UnmarshalJSON(data []byte) error {
+	_, err := s.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (s *ReportDefs_UnassignmentActivity) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	s.extra = clearExtra(s.extra, extraEncodingJSON)
+	var err error
+	pos, err = cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	for {
+		var done bool
+		pos, done = cbor.ReadJSONObjectEnd(data, pos)
+		if done {
+			return pos, nil
+		}
+		var key string
+		key, pos, err = cbor.ReadJSONKey(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch key {
+		case "$type":
+			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
+			if err != nil {
+				return 0, err
+			}
+		case "nextStatus":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.NextStatus = gt.Some(v)
+			}
+		case "previousStatus":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.PreviousStatus = gt.Some(v)
 			}
 		default:
 			valueStart := pos

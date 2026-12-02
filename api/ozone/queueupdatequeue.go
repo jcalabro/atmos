@@ -12,6 +12,7 @@ import (
 // Error name constants for QueueUpdateQueue.
 const (
 	ErrQueueUpdateQueue_InvalidRecommendedPolicies = "InvalidRecommendedPolicies" // One or more recommended policy keys do not exist in the configured policy list
+	ErrQueueUpdateQueue_ConflictingQueue           = "ConflictingQueue"           // The queue configuration conflicts with an existing queue
 )
 
 // Precomputed JSON key tokens for QueueUpdateQueue_Output.
@@ -235,7 +236,9 @@ var (
 	jsonKey_QueueUpdateQueue_Input_enabled             = []byte("\"enabled\":")
 	jsonKey_QueueUpdateQueue_Input_name                = []byte("\"name\":")
 	jsonKey_QueueUpdateQueue_Input_queueId             = []byte("\"queueId\":")
+	jsonKey_QueueUpdateQueue_Input_recommendedLabels   = []byte("\"recommendedLabels\":")
 	jsonKey_QueueUpdateQueue_Input_recommendedPolicies = []byte("\"recommendedPolicies\":")
+	jsonKey_QueueUpdateQueue_Input_strictAccess        = []byte("\"strictAccess\":")
 )
 
 func (s *QueueUpdateQueue_Input) MarshalJSON() ([]byte, error) {
@@ -283,6 +286,21 @@ func (s *QueueUpdateQueue_Input) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, jsonKey_QueueUpdateQueue_Input_queueId...)
 	buf = cbor.AppendJSONInt(buf, s.QueueId)
 	first = false
+	if len(s.RecommendedLabels) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_QueueUpdateQueue_Input_recommendedLabels...)
+		buf = append(buf, '[')
+		for i, item := range s.RecommendedLabels {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			buf = cbor.AppendJSONString(buf, item)
+		}
+		buf = append(buf, ']')
+		first = false
+	}
 	if len(s.RecommendedPolicies) > 0 {
 		if !first {
 			buf = append(buf, ',')
@@ -296,6 +314,14 @@ func (s *QueueUpdateQueue_Input) AppendJSON(buf []byte) ([]byte, error) {
 			buf = cbor.AppendJSONString(buf, item)
 		}
 		buf = append(buf, ']')
+		first = false
+	}
+	if s.StrictAccess.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_QueueUpdateQueue_Input_strictAccess...)
+		buf = cbor.AppendJSONBool(buf, s.StrictAccess.Val())
 		first = false
 	}
 	for _, ef := range s.extra {
@@ -390,6 +416,33 @@ func (s *QueueUpdateQueue_Input) UnmarshalJSONAt(data []byte, pos int) (int, err
 			if err != nil {
 				return 0, err
 			}
+		case "recommendedLabels":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.RecommendedLabels = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem string
+					elem, pos, err = cbor.ReadJSONString(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.RecommendedLabels = append(s.RecommendedLabels, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
 		case "recommendedPolicies":
 			if !cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.ReadJSONArrayStart(data, pos)
@@ -417,6 +470,20 @@ func (s *QueueUpdateQueue_Input) UnmarshalJSONAt(data []byte, pos int) (int, err
 					return 0, err
 				}
 			}
+		case "strictAccess":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v bool
+				v, pos, err = cbor.ReadJSONBool(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.StrictAccess = gt.Some(v)
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipJSONValue(data, pos)
@@ -436,6 +503,8 @@ var (
 	cborKey_QueueUpdateQueue_Input_enabled             = cbor.AppendTextKey(nil, "enabled")
 	cborKey_QueueUpdateQueue_Input_queueId             = cbor.AppendTextKey(nil, "queueId")
 	cborKey_QueueUpdateQueue_Input_description         = cbor.AppendTextKey(nil, "description")
+	cborKey_QueueUpdateQueue_Input_strictAccess        = cbor.AppendTextKey(nil, "strictAccess")
+	cborKey_QueueUpdateQueue_Input_recommendedLabels   = cbor.AppendTextKey(nil, "recommendedLabels")
 	cborKey_QueueUpdateQueue_Input_recommendedPolicies = cbor.AppendTextKey(nil, "recommendedPolicies")
 )
 
@@ -455,6 +524,12 @@ func (s *QueueUpdateQueue_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		n++
 	}
 	if s.Description.HasVal() {
+		n++
+	}
+	if s.StrictAccess.HasVal() {
+		n++
+	}
+	if len(s.RecommendedLabels) > 0 {
 		n++
 	}
 	if len(s.RecommendedPolicies) > 0 {
@@ -486,6 +561,19 @@ func (s *QueueUpdateQueue_Input) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_QueueUpdateQueue_Input_description...)
 			buf = cbor.AppendText(buf, s.Description.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "strictAccess", buf)
+		if s.StrictAccess.HasVal() {
+			buf = append(buf, cborKey_QueueUpdateQueue_Input_strictAccess...)
+			buf = cbor.AppendBool(buf, s.StrictAccess.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "recommendedLabels", buf)
+		if len(s.RecommendedLabels) > 0 {
+			buf = append(buf, cborKey_QueueUpdateQueue_Input_recommendedLabels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.RecommendedLabels)))
+			for _, item := range s.RecommendedLabels {
+				buf = cbor.AppendText(buf, item)
+			}
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "recommendedPolicies", buf)
 		if len(s.RecommendedPolicies) > 0 {
 			buf = append(buf, cborKey_QueueUpdateQueue_Input_recommendedPolicies...)
@@ -513,6 +601,17 @@ func (s *QueueUpdateQueue_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.Description.HasVal() {
 			buf = append(buf, cborKey_QueueUpdateQueue_Input_description...)
 			buf = cbor.AppendText(buf, s.Description.Val())
+		}
+		if s.StrictAccess.HasVal() {
+			buf = append(buf, cborKey_QueueUpdateQueue_Input_strictAccess...)
+			buf = cbor.AppendBool(buf, s.StrictAccess.Val())
+		}
+		if len(s.RecommendedLabels) > 0 {
+			buf = append(buf, cborKey_QueueUpdateQueue_Input_recommendedLabels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.RecommendedLabels)))
+			for _, item := range s.RecommendedLabels {
+				buf = cbor.AppendText(buf, item)
+			}
 		}
 		if len(s.RecommendedPolicies) > 0 {
 			buf = append(buf, cborKey_QueueUpdateQueue_Input_recommendedPolicies...)
@@ -634,6 +733,53 @@ func (s *QueueUpdateQueue_Input) UnmarshalCBORAt(data []byte, pos int) (int, err
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 12:
+			if string(data[keyStart:keyEnd]) == "strictAccess" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v bool
+					v, pos, err = cbor.ReadBool(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.StrictAccess = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 17:
+			if string(data[keyStart:keyEnd]) == "recommendedLabels" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.RecommendedLabels = make([]string, arrLen)
+					for idx := range arrLen {
+						s.RecommendedLabels[idx], pos, err = cbor.ReadText(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 19:
 			if string(data[keyStart:keyEnd]) == "recommendedPolicies" {
 				{
@@ -679,7 +825,9 @@ type QueueUpdateQueue_Input struct {
 	Enabled             gt.Option[bool]   `json:"enabled,omitzero"`              // Enable or disable the queue
 	Name                gt.Option[string] `json:"name,omitzero"`                 // New display name for the queue
 	QueueId             int64             `json:"queueId"`                       // ID of the queue to update
+	RecommendedLabels   []string          `json:"recommendedLabels,omitempty"`   // Labels to recommend for this queue and use as fallback appeal routing mappings
 	RecommendedPolicies []string          `json:"recommendedPolicies,omitempty"` // Policy keys to recommend when actioning reports in this queue
+	StrictAccess        gt.Option[bool]   `json:"strictAccess,omitzero"`         // Admins can always list this queue and browse its reports. Other roles require an active queue ass...
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField

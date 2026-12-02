@@ -232,11 +232,15 @@ type QueueCreateQueue_Output struct {
 // Precomputed JSON key tokens for QueueCreateQueue_Input.
 var (
 	jsonKey_QueueCreateQueue_Input_dollar_type         = []byte("\"$type\":")
+	jsonKey_QueueCreateQueue_Input_accountTags         = []byte("\"accountTags\":")
 	jsonKey_QueueCreateQueue_Input_collection          = []byte("\"collection\":")
 	jsonKey_QueueCreateQueue_Input_description         = []byte("\"description\":")
 	jsonKey_QueueCreateQueue_Input_name                = []byte("\"name\":")
+	jsonKey_QueueCreateQueue_Input_recommendedLabels   = []byte("\"recommendedLabels\":")
 	jsonKey_QueueCreateQueue_Input_recommendedPolicies = []byte("\"recommendedPolicies\":")
 	jsonKey_QueueCreateQueue_Input_reportTypes         = []byte("\"reportTypes\":")
+	jsonKey_QueueCreateQueue_Input_reporterTags        = []byte("\"reporterTags\":")
+	jsonKey_QueueCreateQueue_Input_strictAccess        = []byte("\"strictAccess\":")
 	jsonKey_QueueCreateQueue_Input_subjectTypes        = []byte("\"subjectTypes\":")
 )
 
@@ -253,6 +257,21 @@ func (s *QueueCreateQueue_Input) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_QueueCreateQueue_Input_dollar_type...)
 		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if len(s.AccountTags) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_QueueCreateQueue_Input_accountTags...)
+		buf = append(buf, '[')
+		for i, item := range s.AccountTags {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			buf = cbor.AppendJSONString(buf, item)
+		}
+		buf = append(buf, ']')
 		first = false
 	}
 	if s.Collection.HasVal() {
@@ -277,6 +296,21 @@ func (s *QueueCreateQueue_Input) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, jsonKey_QueueCreateQueue_Input_name...)
 	buf = cbor.AppendJSONString(buf, s.Name)
 	first = false
+	if len(s.RecommendedLabels) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_QueueCreateQueue_Input_recommendedLabels...)
+		buf = append(buf, '[')
+		for i, item := range s.RecommendedLabels {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			buf = cbor.AppendJSONString(buf, item)
+		}
+		buf = append(buf, ']')
+		first = false
+	}
 	if len(s.RecommendedPolicies) > 0 {
 		if !first {
 			buf = append(buf, ',')
@@ -305,6 +339,29 @@ func (s *QueueCreateQueue_Input) AppendJSON(buf []byte) ([]byte, error) {
 			buf = cbor.AppendJSONString(buf, item)
 		}
 		buf = append(buf, ']')
+		first = false
+	}
+	if len(s.ReporterTags) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_QueueCreateQueue_Input_reporterTags...)
+		buf = append(buf, '[')
+		for i, item := range s.ReporterTags {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			buf = cbor.AppendJSONString(buf, item)
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.StrictAccess.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_QueueCreateQueue_Input_strictAccess...)
+		buf = cbor.AppendJSONBool(buf, s.StrictAccess.Val())
 		first = false
 	}
 	if len(s.SubjectTypes) > 0 {
@@ -367,6 +424,33 @@ func (s *QueueCreateQueue_Input) UnmarshalJSONAt(data []byte, pos int) (int, err
 			if err != nil {
 				return 0, err
 			}
+		case "accountTags":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AccountTags = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem string
+					elem, pos, err = cbor.ReadJSONString(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AccountTags = append(s.AccountTags, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
 		case "collection":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -399,6 +483,33 @@ func (s *QueueCreateQueue_Input) UnmarshalJSONAt(data []byte, pos int) (int, err
 			s.Name, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
 				return 0, err
+			}
+		case "recommendedLabels":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.RecommendedLabels = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem string
+					elem, pos, err = cbor.ReadJSONString(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.RecommendedLabels = append(s.RecommendedLabels, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
 			}
 		case "recommendedPolicies":
 			if !cbor.IsJSONNull(data, pos) {
@@ -454,6 +565,47 @@ func (s *QueueCreateQueue_Input) UnmarshalJSONAt(data []byte, pos int) (int, err
 					return 0, err
 				}
 			}
+		case "reporterTags":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ReporterTags = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem string
+					elem, pos, err = cbor.ReadJSONString(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ReporterTags = append(s.ReporterTags, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "strictAccess":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v bool
+				v, pos, err = cbor.ReadJSONBool(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.StrictAccess = gt.Some(v)
+			}
 		case "subjectTypes":
 			if !cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.ReadJSONArrayStart(data, pos)
@@ -498,9 +650,13 @@ var (
 	cborKey_QueueCreateQueue_Input_name                = cbor.AppendTextKey(nil, "name")
 	cborKey_QueueCreateQueue_Input_dollar_type         = cbor.AppendTextKey(nil, "$type")
 	cborKey_QueueCreateQueue_Input_collection          = cbor.AppendTextKey(nil, "collection")
+	cborKey_QueueCreateQueue_Input_accountTags         = cbor.AppendTextKey(nil, "accountTags")
 	cborKey_QueueCreateQueue_Input_description         = cbor.AppendTextKey(nil, "description")
 	cborKey_QueueCreateQueue_Input_reportTypes         = cbor.AppendTextKey(nil, "reportTypes")
+	cborKey_QueueCreateQueue_Input_reporterTags        = cbor.AppendTextKey(nil, "reporterTags")
+	cborKey_QueueCreateQueue_Input_strictAccess        = cbor.AppendTextKey(nil, "strictAccess")
 	cborKey_QueueCreateQueue_Input_subjectTypes        = cbor.AppendTextKey(nil, "subjectTypes")
+	cborKey_QueueCreateQueue_Input_recommendedLabels   = cbor.AppendTextKey(nil, "recommendedLabels")
 	cborKey_QueueCreateQueue_Input_recommendedPolicies = cbor.AppendTextKey(nil, "recommendedPolicies")
 )
 
@@ -516,13 +672,25 @@ func (s *QueueCreateQueue_Input) AppendCBOR(buf []byte) ([]byte, error) {
 	if s.Collection.HasVal() {
 		n++
 	}
+	if len(s.AccountTags) > 0 {
+		n++
+	}
 	if s.Description.HasVal() {
 		n++
 	}
 	if len(s.ReportTypes) > 0 {
 		n++
 	}
+	if len(s.ReporterTags) > 0 {
+		n++
+	}
+	if s.StrictAccess.HasVal() {
+		n++
+	}
 	if len(s.SubjectTypes) > 0 {
+		n++
+	}
+	if len(s.RecommendedLabels) > 0 {
 		n++
 	}
 	if len(s.RecommendedPolicies) > 0 {
@@ -544,6 +712,14 @@ func (s *QueueCreateQueue_Input) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_QueueCreateQueue_Input_collection...)
 			buf = cbor.AppendText(buf, s.Collection.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "accountTags", buf)
+		if len(s.AccountTags) > 0 {
+			buf = append(buf, cborKey_QueueCreateQueue_Input_accountTags...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AccountTags)))
+			for _, item := range s.AccountTags {
+				buf = cbor.AppendText(buf, item)
+			}
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "description", buf)
 		if s.Description.HasVal() {
 			buf = append(buf, cborKey_QueueCreateQueue_Input_description...)
@@ -557,11 +733,32 @@ func (s *QueueCreateQueue_Input) AppendCBOR(buf []byte) ([]byte, error) {
 				buf = cbor.AppendText(buf, item)
 			}
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "reporterTags", buf)
+		if len(s.ReporterTags) > 0 {
+			buf = append(buf, cborKey_QueueCreateQueue_Input_reporterTags...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.ReporterTags)))
+			for _, item := range s.ReporterTags {
+				buf = cbor.AppendText(buf, item)
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "strictAccess", buf)
+		if s.StrictAccess.HasVal() {
+			buf = append(buf, cborKey_QueueCreateQueue_Input_strictAccess...)
+			buf = cbor.AppendBool(buf, s.StrictAccess.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "subjectTypes", buf)
 		if len(s.SubjectTypes) > 0 {
 			buf = append(buf, cborKey_QueueCreateQueue_Input_subjectTypes...)
 			buf = cbor.AppendArrayHeader(buf, uint64(len(s.SubjectTypes)))
 			for _, item := range s.SubjectTypes {
+				buf = cbor.AppendText(buf, item)
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "recommendedLabels", buf)
+		if len(s.RecommendedLabels) > 0 {
+			buf = append(buf, cborKey_QueueCreateQueue_Input_recommendedLabels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.RecommendedLabels)))
+			for _, item := range s.RecommendedLabels {
 				buf = cbor.AppendText(buf, item)
 			}
 		}
@@ -585,6 +782,13 @@ func (s *QueueCreateQueue_Input) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_QueueCreateQueue_Input_collection...)
 			buf = cbor.AppendText(buf, s.Collection.Val())
 		}
+		if len(s.AccountTags) > 0 {
+			buf = append(buf, cborKey_QueueCreateQueue_Input_accountTags...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.AccountTags)))
+			for _, item := range s.AccountTags {
+				buf = cbor.AppendText(buf, item)
+			}
+		}
 		if s.Description.HasVal() {
 			buf = append(buf, cborKey_QueueCreateQueue_Input_description...)
 			buf = cbor.AppendText(buf, s.Description.Val())
@@ -596,10 +800,28 @@ func (s *QueueCreateQueue_Input) AppendCBOR(buf []byte) ([]byte, error) {
 				buf = cbor.AppendText(buf, item)
 			}
 		}
+		if len(s.ReporterTags) > 0 {
+			buf = append(buf, cborKey_QueueCreateQueue_Input_reporterTags...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.ReporterTags)))
+			for _, item := range s.ReporterTags {
+				buf = cbor.AppendText(buf, item)
+			}
+		}
+		if s.StrictAccess.HasVal() {
+			buf = append(buf, cborKey_QueueCreateQueue_Input_strictAccess...)
+			buf = cbor.AppendBool(buf, s.StrictAccess.Val())
+		}
 		if len(s.SubjectTypes) > 0 {
 			buf = append(buf, cborKey_QueueCreateQueue_Input_subjectTypes...)
 			buf = cbor.AppendArrayHeader(buf, uint64(len(s.SubjectTypes)))
 			for _, item := range s.SubjectTypes {
+				buf = cbor.AppendText(buf, item)
+			}
+		}
+		if len(s.RecommendedLabels) > 0 {
+			buf = append(buf, cborKey_QueueCreateQueue_Input_recommendedLabels...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.RecommendedLabels)))
+			for _, item := range s.RecommendedLabels {
 				buf = cbor.AppendText(buf, item)
 			}
 		}
@@ -693,7 +915,25 @@ func (s *QueueCreateQueue_Input) UnmarshalCBORAt(data []byte, pos int) (int, err
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
 		case 11:
-			if string(data[keyStart:keyEnd]) == "description" {
+			if string(data[keyStart:keyEnd]) == "accountTags" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.AccountTags = make([]string, arrLen)
+					for idx := range arrLen {
+						s.AccountTags[idx], pos, err = cbor.ReadText(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else if string(data[keyStart:keyEnd]) == "description" {
 				if cbor.IsNull(data, pos) {
 					pos++
 				} else {
@@ -731,7 +971,36 @@ func (s *QueueCreateQueue_Input) UnmarshalCBORAt(data []byte, pos int) (int, err
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
 		case 12:
-			if string(data[keyStart:keyEnd]) == "subjectTypes" {
+			if string(data[keyStart:keyEnd]) == "reporterTags" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.ReporterTags = make([]string, arrLen)
+					for idx := range arrLen {
+						s.ReporterTags[idx], pos, err = cbor.ReadText(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else if string(data[keyStart:keyEnd]) == "strictAccess" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v bool
+					v, pos, err = cbor.ReadBool(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.StrictAccess = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "subjectTypes" {
 				{
 					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
 					if err != nil {
@@ -744,6 +1013,33 @@ func (s *QueueCreateQueue_Input) UnmarshalCBORAt(data []byte, pos int) (int, err
 					s.SubjectTypes = make([]string, arrLen)
 					for idx := range arrLen {
 						s.SubjectTypes[idx], pos, err = cbor.ReadText(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 17:
+			if string(data[keyStart:keyEnd]) == "recommendedLabels" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.RecommendedLabels = make([]string, arrLen)
+					for idx := range arrLen {
+						s.RecommendedLabels[idx], pos, err = cbor.ReadText(data, pos)
 						if err != nil {
 							return 0, err
 						}
@@ -798,11 +1094,15 @@ func (s *QueueCreateQueue_Input) UnmarshalCBORAt(data []byte, pos int) (int, err
 
 type QueueCreateQueue_Input struct {
 	LexiconTypeID       string            `json:"$type,omitempty"`
-	Collection          gt.Option[string] `json:"collection,omitzero"`           // Collection name for record subjects. Required if subjectTypes includes 'record'.
+	AccountTags         []string          `json:"accountTags,omitempty"`         // Match any of these tags on the account that is being reported against.
+	Collection          gt.Option[string] `json:"collection,omitzero"`           // Collection name for record subjects. Omit to accept every collection.
 	Description         gt.Option[string] `json:"description,omitzero"`          // Optional description of the queue
 	Name                string            `json:"name"`                          // Display name for the queue (must be unique)
+	RecommendedLabels   []string          `json:"recommendedLabels,omitempty"`   // Labels to recommend for this queue and use as fallback appeal routing mappings
 	RecommendedPolicies []string          `json:"recommendedPolicies,omitempty"` // Policy keys to recommend when actioning reports in this queue
 	ReportTypes         []string          `json:"reportTypes,omitempty"`         // Report reason types (fully qualified NSIDs)
+	ReporterTags        []string          `json:"reporterTags,omitempty"`        // Match any listed tag on the account submitting the report.
+	StrictAccess        gt.Option[bool]   `json:"strictAccess,omitzero"`         // Admins can always list this queue and browse its reports. Other roles require an active queue ass...
 	SubjectTypes        []string          `json:"subjectTypes,omitempty"`        // Subject types this queue accepts
 
 	// extra preserves unknown fields for same-format round-trips.
@@ -811,7 +1111,7 @@ type QueueCreateQueue_Input struct {
 
 // QueueCreateQueue calls the XRPC procedure "tools.ozone.queue.createQueue".
 //
-// Create a new moderation queue. A queue can have optional matching criteria that ozone's queue router will use to match reports. A queue with no criteria must have reports assigned to it manually via (1) `modTool.meta.queueId` in `tools.ozone.moderation.emitEvent` or (2) `tools.ozone.report.reassignQueue`.
+// Create a new moderation queue. A queue with omitted or empty subjectTypes or reportTypes must have reports assigned to it manually via (1) `modTool.meta.queueId` in `tools.ozone.moderation.emitEvent` or (2) `tools.ozone.report.reassignQueue`.
 func QueueCreateQueue(ctx context.Context, c *xrpc.Client, input *QueueCreateQueue_Input) (*QueueCreateQueue_Output, error) {
 	var out QueueCreateQueue_Output
 	return &out, c.Procedure(ctx, "tools.ozone.queue.createQueue", input, &out)

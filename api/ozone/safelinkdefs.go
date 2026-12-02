@@ -30,7 +30,8 @@ type SafelinkDefs_Event struct {
 	Id            int64                    `json:"id"` // Auto-incrementing row ID
 	Pattern       SafelinkDefs_PatternType `json:"pattern"`
 	Reason        SafelinkDefs_ReasonType  `json:"reason"`
-	URL           string                   `json:"url"` // The URL that this rule applies to
+	Source        gt.Option[string]        `json:"source,omitzero"` // Source of the decision
+	URL           string                   `json:"url"`             // The URL that this rule applies to
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -43,6 +44,7 @@ var (
 	cborKey_SafelinkDefs_Event_dollar_type = cbor.AppendTextKey(nil, "$type")
 	cborKey_SafelinkDefs_Event_action      = cbor.AppendTextKey(nil, "action")
 	cborKey_SafelinkDefs_Event_reason      = cbor.AppendTextKey(nil, "reason")
+	cborKey_SafelinkDefs_Event_source      = cbor.AppendTextKey(nil, "source")
 	cborKey_SafelinkDefs_Event_comment     = cbor.AppendTextKey(nil, "comment")
 	cborKey_SafelinkDefs_Event_pattern     = cbor.AppendTextKey(nil, "pattern")
 	cborKey_SafelinkDefs_Event_createdAt   = cbor.AppendTextKey(nil, "createdAt")
@@ -57,6 +59,9 @@ func (s *SafelinkDefs_Event) MarshalCBOR() ([]byte, error) {
 func (s *SafelinkDefs_Event) AppendCBOR(buf []byte) ([]byte, error) {
 	n := 8 + countExtra(s.extra, extraEncodingCBOR)
 	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.Source.HasVal() {
 		n++
 	}
 	if s.Comment.HasVal() {
@@ -82,6 +87,11 @@ func (s *SafelinkDefs_Event) AppendCBOR(buf []byte) ([]byte, error) {
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "reason", buf)
 		buf = append(buf, cborKey_SafelinkDefs_Event_reason...)
 		buf = cbor.AppendText(buf, s.Reason)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "source", buf)
+		if s.Source.HasVal() {
+			buf = append(buf, cborKey_SafelinkDefs_Event_source...)
+			buf = cbor.AppendText(buf, s.Source.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "comment", buf)
 		if s.Comment.HasVal() {
 			buf = append(buf, cborKey_SafelinkDefs_Event_comment...)
@@ -113,6 +123,10 @@ func (s *SafelinkDefs_Event) AppendCBOR(buf []byte) ([]byte, error) {
 		buf = cbor.AppendText(buf, s.Action)
 		buf = append(buf, cborKey_SafelinkDefs_Event_reason...)
 		buf = cbor.AppendText(buf, s.Reason)
+		if s.Source.HasVal() {
+			buf = append(buf, cborKey_SafelinkDefs_Event_source...)
+			buf = cbor.AppendText(buf, s.Source.Val())
+		}
 		if s.Comment.HasVal() {
 			buf = append(buf, cborKey_SafelinkDefs_Event_comment...)
 			buf = cbor.AppendText(buf, s.Comment.Val())
@@ -212,6 +226,17 @@ func (s *SafelinkDefs_Event) UnmarshalCBORAt(data []byte, pos int) (int, error) 
 				if err != nil {
 					return 0, err
 				}
+			} else if string(data[keyStart:keyEnd]) == "source" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Source = gt.Some(v)
+				}
 			} else {
 				valueStart := pos
 				pos, err = cbor.SkipValue(data, pos)
@@ -292,6 +317,7 @@ var (
 	jsonKey_SafelinkDefs_Event_id          = []byte("\"id\":")
 	jsonKey_SafelinkDefs_Event_pattern     = []byte("\"pattern\":")
 	jsonKey_SafelinkDefs_Event_reason      = []byte("\"reason\":")
+	jsonKey_SafelinkDefs_Event_source      = []byte("\"source\":")
 	jsonKey_SafelinkDefs_Event_url         = []byte("\"url\":")
 )
 
@@ -360,6 +386,14 @@ func (s *SafelinkDefs_Event) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, jsonKey_SafelinkDefs_Event_reason...)
 	buf = cbor.AppendJSONString(buf, s.Reason)
 	first = false
+	if s.Source.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_SafelinkDefs_Event_source...)
+		buf = cbor.AppendJSONString(buf, s.Source.Val())
+		first = false
+	}
 	if !first {
 		buf = append(buf, ',')
 	}
@@ -460,6 +494,20 @@ func (s *SafelinkDefs_Event) UnmarshalJSONAt(data []byte, pos int) (int, error) 
 			if err != nil {
 				return 0, err
 			}
+		case "source":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Source = gt.Some(v)
+			}
 		case "url":
 			s.URL, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -509,7 +557,7 @@ const (
 
 // SafelinkDefs_UrlRule is a "urlRule" in the tools.ozone.safelink.defs schema.
 //
-// Input for creating a URL safety rule
+// An active URL safety rule
 type SafelinkDefs_UrlRule struct {
 	LexiconTypeID string                   `json:"$type,omitempty"`
 	Action        SafelinkDefs_ActionType  `json:"action"`
@@ -518,8 +566,9 @@ type SafelinkDefs_UrlRule struct {
 	CreatedBy     string                   `json:"createdBy"`        // DID of the user added the rule.
 	Pattern       SafelinkDefs_PatternType `json:"pattern"`
 	Reason        SafelinkDefs_ReasonType  `json:"reason"`
-	UpdatedAt     string                   `json:"updatedAt"` // Timestamp when the rule was last updated
-	URL           string                   `json:"url"`       // The URL or domain to apply the rule to
+	Source        gt.Option[string]        `json:"source,omitzero"` // Source of the rule
+	UpdatedAt     string                   `json:"updatedAt"`       // Timestamp when the rule was last updated
+	URL           string                   `json:"url"`             // The URL or domain to apply the rule to
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -531,6 +580,7 @@ var (
 	cborKey_SafelinkDefs_UrlRule_dollar_type = cbor.AppendTextKey(nil, "$type")
 	cborKey_SafelinkDefs_UrlRule_action      = cbor.AppendTextKey(nil, "action")
 	cborKey_SafelinkDefs_UrlRule_reason      = cbor.AppendTextKey(nil, "reason")
+	cborKey_SafelinkDefs_UrlRule_source      = cbor.AppendTextKey(nil, "source")
 	cborKey_SafelinkDefs_UrlRule_comment     = cbor.AppendTextKey(nil, "comment")
 	cborKey_SafelinkDefs_UrlRule_pattern     = cbor.AppendTextKey(nil, "pattern")
 	cborKey_SafelinkDefs_UrlRule_createdAt   = cbor.AppendTextKey(nil, "createdAt")
@@ -545,6 +595,9 @@ func (s *SafelinkDefs_UrlRule) MarshalCBOR() ([]byte, error) {
 func (s *SafelinkDefs_UrlRule) AppendCBOR(buf []byte) ([]byte, error) {
 	n := 7 + countExtra(s.extra, extraEncodingCBOR)
 	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.Source.HasVal() {
 		n++
 	}
 	if s.Comment.HasVal() {
@@ -567,6 +620,11 @@ func (s *SafelinkDefs_UrlRule) AppendCBOR(buf []byte) ([]byte, error) {
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "reason", buf)
 		buf = append(buf, cborKey_SafelinkDefs_UrlRule_reason...)
 		buf = cbor.AppendText(buf, s.Reason)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "source", buf)
+		if s.Source.HasVal() {
+			buf = append(buf, cborKey_SafelinkDefs_UrlRule_source...)
+			buf = cbor.AppendText(buf, s.Source.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "comment", buf)
 		if s.Comment.HasVal() {
 			buf = append(buf, cborKey_SafelinkDefs_UrlRule_comment...)
@@ -596,6 +654,10 @@ func (s *SafelinkDefs_UrlRule) AppendCBOR(buf []byte) ([]byte, error) {
 		buf = cbor.AppendText(buf, s.Action)
 		buf = append(buf, cborKey_SafelinkDefs_UrlRule_reason...)
 		buf = cbor.AppendText(buf, s.Reason)
+		if s.Source.HasVal() {
+			buf = append(buf, cborKey_SafelinkDefs_UrlRule_source...)
+			buf = cbor.AppendText(buf, s.Source.Val())
+		}
 		if s.Comment.HasVal() {
 			buf = append(buf, cborKey_SafelinkDefs_UrlRule_comment...)
 			buf = cbor.AppendText(buf, s.Comment.Val())
@@ -681,6 +743,17 @@ func (s *SafelinkDefs_UrlRule) UnmarshalCBORAt(data []byte, pos int) (int, error
 				if err != nil {
 					return 0, err
 				}
+			} else if string(data[keyStart:keyEnd]) == "source" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Source = gt.Some(v)
+				}
 			} else {
 				valueStart := pos
 				pos, err = cbor.SkipValue(data, pos)
@@ -759,6 +832,7 @@ var (
 	jsonKey_SafelinkDefs_UrlRule_createdBy   = []byte("\"createdBy\":")
 	jsonKey_SafelinkDefs_UrlRule_pattern     = []byte("\"pattern\":")
 	jsonKey_SafelinkDefs_UrlRule_reason      = []byte("\"reason\":")
+	jsonKey_SafelinkDefs_UrlRule_source      = []byte("\"source\":")
 	jsonKey_SafelinkDefs_UrlRule_updatedAt   = []byte("\"updatedAt\":")
 	jsonKey_SafelinkDefs_UrlRule_url         = []byte("\"url\":")
 )
@@ -816,6 +890,14 @@ func (s *SafelinkDefs_UrlRule) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, jsonKey_SafelinkDefs_UrlRule_reason...)
 	buf = cbor.AppendJSONString(buf, s.Reason)
 	first = false
+	if s.Source.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_SafelinkDefs_UrlRule_source...)
+		buf = cbor.AppendJSONString(buf, s.Source.Val())
+		first = false
+	}
 	if !first {
 		buf = append(buf, ',')
 	}
@@ -911,6 +993,20 @@ func (s *SafelinkDefs_UrlRule) UnmarshalJSONAt(data []byte, pos int) (int, error
 			s.Reason, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
 				return 0, err
+			}
+		case "source":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Source = gt.Some(v)
 			}
 		case "updatedAt":
 			s.UpdatedAt, pos, err = cbor.ReadJSONString(data, pos)

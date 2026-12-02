@@ -332,6 +332,7 @@ var (
 	jsonKey_SafelinkQueryRules_Input_patternType   = []byte("\"patternType\":")
 	jsonKey_SafelinkQueryRules_Input_reason        = []byte("\"reason\":")
 	jsonKey_SafelinkQueryRules_Input_sortDirection = []byte("\"sortDirection\":")
+	jsonKey_SafelinkQueryRules_Input_source        = []byte("\"source\":")
 	jsonKey_SafelinkQueryRules_Input_urls          = []byte("\"urls\":")
 )
 
@@ -411,6 +412,14 @@ func (s *SafelinkQueryRules_Input) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_SafelinkQueryRules_Input_sortDirection...)
 		buf = cbor.AppendJSONString(buf, s.SortDirection.Val())
+		first = false
+	}
+	if s.Source.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_SafelinkQueryRules_Input_source...)
+		buf = cbor.AppendJSONString(buf, s.Source.Val())
 		first = false
 	}
 	if len(s.Urls) > 0 {
@@ -584,6 +593,20 @@ func (s *SafelinkQueryRules_Input) UnmarshalJSONAt(data []byte, pos int) (int, e
 				}
 				s.SortDirection = gt.Some(v)
 			}
+		case "source":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Source = gt.Some(v)
+			}
 		case "urls":
 			if !cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.ReadJSONArrayStart(data, pos)
@@ -630,6 +653,7 @@ var (
 	cborKey_SafelinkQueryRules_Input_limit         = cbor.AppendTextKey(nil, "limit")
 	cborKey_SafelinkQueryRules_Input_cursor        = cbor.AppendTextKey(nil, "cursor")
 	cborKey_SafelinkQueryRules_Input_reason        = cbor.AppendTextKey(nil, "reason")
+	cborKey_SafelinkQueryRules_Input_source        = cbor.AppendTextKey(nil, "source")
 	cborKey_SafelinkQueryRules_Input_actions       = cbor.AppendTextKey(nil, "actions")
 	cborKey_SafelinkQueryRules_Input_createdBy     = cbor.AppendTextKey(nil, "createdBy")
 	cborKey_SafelinkQueryRules_Input_patternType   = cbor.AppendTextKey(nil, "patternType")
@@ -655,6 +679,9 @@ func (s *SafelinkQueryRules_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		n++
 	}
 	if s.Reason.HasVal() {
+		n++
+	}
+	if s.Source.HasVal() {
 		n++
 	}
 	if len(s.Actions) > 0 {
@@ -699,6 +726,11 @@ func (s *SafelinkQueryRules_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.Reason.HasVal() {
 			buf = append(buf, cborKey_SafelinkQueryRules_Input_reason...)
 			buf = cbor.AppendText(buf, s.Reason.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "source", buf)
+		if s.Source.HasVal() {
+			buf = append(buf, cborKey_SafelinkQueryRules_Input_source...)
+			buf = cbor.AppendText(buf, s.Source.Val())
 		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "actions", buf)
 		if len(s.Actions) > 0 {
@@ -747,6 +779,10 @@ func (s *SafelinkQueryRules_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.Reason.HasVal() {
 			buf = append(buf, cborKey_SafelinkQueryRules_Input_reason...)
 			buf = cbor.AppendText(buf, s.Reason.Val())
+		}
+		if s.Source.HasVal() {
+			buf = append(buf, cborKey_SafelinkQueryRules_Input_source...)
+			buf = cbor.AppendText(buf, s.Source.Val())
 		}
 		if len(s.Actions) > 0 {
 			buf = append(buf, cborKey_SafelinkQueryRules_Input_actions...)
@@ -876,6 +912,17 @@ func (s *SafelinkQueryRules_Input) UnmarshalCBORAt(data []byte, pos int) (int, e
 					}
 					s.Reason = gt.Some(v)
 				}
+			} else if string(data[keyStart:keyEnd]) == "source" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Source = gt.Some(v)
+				}
 			} else {
 				valueStart := pos
 				pos, err = cbor.SkipValue(data, pos)
@@ -992,6 +1039,7 @@ type SafelinkQueryRules_Input struct {
 	PatternType   gt.Option[string] `json:"patternType,omitzero"`   // Filter by pattern type
 	Reason        gt.Option[string] `json:"reason,omitzero"`        // Filter by reason type
 	SortDirection gt.Option[string] `json:"sortDirection,omitzero"` // Sort direction
+	Source        gt.Option[string] `json:"source,omitzero"`        // Filter by exact rule source. Omit to include all sources.
 	Urls          []string          `json:"urls,omitempty"`         // Filter by specific URLs or domains
 
 	// extra preserves unknown fields for same-format round-trips.

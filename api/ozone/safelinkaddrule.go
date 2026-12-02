@@ -11,8 +11,9 @@ import (
 
 // Error name constants for SafelinkAddRule.
 const (
-	ErrSafelinkAddRule_InvalidUrl        = "InvalidUrl"        // The provided URL is invalid
-	ErrSafelinkAddRule_RuleAlreadyExists = "RuleAlreadyExists" // A rule for this URL/domain already exists
+	ErrSafelinkAddRule_InvalidUrl         = "InvalidUrl"         // The provided URL is invalid
+	ErrSafelinkAddRule_RuleAlreadyExists  = "RuleAlreadyExists"  // A rule for this URL/domain already exists
+	ErrSafelinkAddRule_RuleSourceConflict = "RuleSourceConflict" // A rule for this URL/domain is owned by another source
 )
 
 // SafelinkAddRule_Output is an alias for SafelinkDefs_Event.
@@ -26,6 +27,7 @@ var (
 	jsonKey_SafelinkAddRule_Input_createdBy   = []byte("\"createdBy\":")
 	jsonKey_SafelinkAddRule_Input_pattern     = []byte("\"pattern\":")
 	jsonKey_SafelinkAddRule_Input_reason      = []byte("\"reason\":")
+	jsonKey_SafelinkAddRule_Input_source      = []byte("\"source\":")
 	jsonKey_SafelinkAddRule_Input_url         = []byte("\"url\":")
 )
 
@@ -78,6 +80,14 @@ func (s *SafelinkAddRule_Input) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, jsonKey_SafelinkAddRule_Input_reason...)
 	buf = cbor.AppendJSONString(buf, s.Reason)
 	first = false
+	if s.Source.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_SafelinkAddRule_Input_source...)
+		buf = cbor.AppendJSONString(buf, s.Source.Val())
+		first = false
+	}
 	if !first {
 		buf = append(buf, ',')
 	}
@@ -172,6 +182,20 @@ func (s *SafelinkAddRule_Input) UnmarshalJSONAt(data []byte, pos int) (int, erro
 			if err != nil {
 				return 0, err
 			}
+		case "source":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Source = gt.Some(v)
+			}
 		case "url":
 			s.URL, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -195,6 +219,7 @@ var (
 	cborKey_SafelinkAddRule_Input_dollar_type = cbor.AppendTextKey(nil, "$type")
 	cborKey_SafelinkAddRule_Input_action      = cbor.AppendTextKey(nil, "action")
 	cborKey_SafelinkAddRule_Input_reason      = cbor.AppendTextKey(nil, "reason")
+	cborKey_SafelinkAddRule_Input_source      = cbor.AppendTextKey(nil, "source")
 	cborKey_SafelinkAddRule_Input_comment     = cbor.AppendTextKey(nil, "comment")
 	cborKey_SafelinkAddRule_Input_pattern     = cbor.AppendTextKey(nil, "pattern")
 	cborKey_SafelinkAddRule_Input_createdBy   = cbor.AppendTextKey(nil, "createdBy")
@@ -207,6 +232,9 @@ func (s *SafelinkAddRule_Input) MarshalCBOR() ([]byte, error) {
 func (s *SafelinkAddRule_Input) AppendCBOR(buf []byte) ([]byte, error) {
 	n := 4 + countExtra(s.extra, extraEncodingCBOR)
 	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.Source.HasVal() {
 		n++
 	}
 	if s.Comment.HasVal() {
@@ -232,6 +260,11 @@ func (s *SafelinkAddRule_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "reason", buf)
 		buf = append(buf, cborKey_SafelinkAddRule_Input_reason...)
 		buf = cbor.AppendText(buf, s.Reason)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "source", buf)
+		if s.Source.HasVal() {
+			buf = append(buf, cborKey_SafelinkAddRule_Input_source...)
+			buf = cbor.AppendText(buf, s.Source.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "comment", buf)
 		if s.Comment.HasVal() {
 			buf = append(buf, cborKey_SafelinkAddRule_Input_comment...)
@@ -257,6 +290,10 @@ func (s *SafelinkAddRule_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		buf = cbor.AppendText(buf, s.Action)
 		buf = append(buf, cborKey_SafelinkAddRule_Input_reason...)
 		buf = cbor.AppendText(buf, s.Reason)
+		if s.Source.HasVal() {
+			buf = append(buf, cborKey_SafelinkAddRule_Input_source...)
+			buf = cbor.AppendText(buf, s.Source.Val())
+		}
 		if s.Comment.HasVal() {
 			buf = append(buf, cborKey_SafelinkAddRule_Input_comment...)
 			buf = cbor.AppendText(buf, s.Comment.Val())
@@ -340,6 +377,17 @@ func (s *SafelinkAddRule_Input) UnmarshalCBORAt(data []byte, pos int) (int, erro
 				if err != nil {
 					return 0, err
 				}
+			} else if string(data[keyStart:keyEnd]) == "source" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Source = gt.Some(v)
+				}
 			} else {
 				valueStart := pos
 				pos, err = cbor.SkipValue(data, pos)
@@ -412,7 +460,8 @@ type SafelinkAddRule_Input struct {
 	CreatedBy     gt.Option[string]        `json:"createdBy,omitzero"` // Author DID. Only respected when using admin auth
 	Pattern       SafelinkDefs_PatternType `json:"pattern"`
 	Reason        SafelinkDefs_ReasonType  `json:"reason"`
-	URL           string                   `json:"url"` // The URL or domain to apply the rule to
+	Source        gt.Option[string]        `json:"source,omitzero"` // Source of the rule
+	URL           string                   `json:"url"`             // The URL or domain to apply the rule to
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
