@@ -249,6 +249,7 @@ var (
 	jsonKey_ReportCreateActivity_Input_eventId      = []byte("\"eventId\":")
 	jsonKey_ReportCreateActivity_Input_internalNote = []byte("\"internalNote\":")
 	jsonKey_ReportCreateActivity_Input_isAutomated  = []byte("\"isAutomated\":")
+	jsonKey_ReportCreateActivity_Input_meta         = []byte("\"meta\":")
 	jsonKey_ReportCreateActivity_Input_publicNote   = []byte("\"publicNote\":")
 	jsonKey_ReportCreateActivity_Input_reportId     = []byte("\"reportId\":")
 )
@@ -302,6 +303,14 @@ func (s *ReportCreateActivity_Input) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_ReportCreateActivity_Input_isAutomated...)
 		buf = cbor.AppendJSONBool(buf, s.IsAutomated.Val())
+		first = false
+	}
+	if s.Meta != nil {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportCreateActivity_Input_meta...)
+		buf = append(buf, s.Meta...)
 		first = false
 	}
 	if s.PublicNote.HasVal() {
@@ -412,6 +421,15 @@ func (s *ReportCreateActivity_Input) UnmarshalJSONAt(data []byte, pos int) (int,
 				}
 				s.IsAutomated = gt.Some(v)
 			}
+		case "meta":
+			{
+				start := pos
+				pos, err = cbor.SkipJSONValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Meta = json.RawMessage(data[start:pos])
+			}
 		case "publicNote":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -454,6 +472,7 @@ func (s *ReportCreateActivity_Input) UnmarshalJSONAt(data []byte, pos int) (int,
 
 // Precomputed CBOR key tokens for ReportCreateActivity_Input.
 var (
+	cborKey_ReportCreateActivity_Input_meta         = cbor.AppendTextKey(nil, "meta")
 	cborKey_ReportCreateActivity_Input_dollar_type  = cbor.AppendTextKey(nil, "$type")
 	cborKey_ReportCreateActivity_Input_eventId      = cbor.AppendTextKey(nil, "eventId")
 	cborKey_ReportCreateActivity_Input_activity     = cbor.AppendTextKey(nil, "activity")
@@ -469,6 +488,9 @@ func (s *ReportCreateActivity_Input) MarshalCBOR() ([]byte, error) {
 
 func (s *ReportCreateActivity_Input) AppendCBOR(buf []byte) ([]byte, error) {
 	n := 1 + countExtra(s.extra, extraEncodingCBOR)
+	if s.Meta != nil {
+		n++
+	}
 	if s.LexiconTypeID != "" {
 		n++
 	}
@@ -490,6 +512,11 @@ func (s *ReportCreateActivity_Input) AppendCBOR(buf []byte) ([]byte, error) {
 	buf = cbor.AppendMapHeader(buf, uint64(n))
 	if len(s.extra) > 0 {
 		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "meta", buf)
+		if s.Meta != nil {
+			buf = append(buf, cborKey_ReportCreateActivity_Input_meta...)
+			buf = cbor.AppendNull(buf)
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
 		if s.LexiconTypeID != "" {
 			buf = append(buf, cborKey_ReportCreateActivity_Input_dollar_type...)
@@ -531,6 +558,10 @@ func (s *ReportCreateActivity_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
+		if s.Meta != nil {
+			buf = append(buf, cborKey_ReportCreateActivity_Input_meta...)
+			buf = cbor.AppendNull(buf)
+		}
 		if s.LexiconTypeID != "" {
 			buf = append(buf, cborKey_ReportCreateActivity_Input_dollar_type...)
 			buf = cbor.AppendText(buf, s.LexiconTypeID)
@@ -597,6 +628,20 @@ func (s *ReportCreateActivity_Input) UnmarshalCBORAt(data []byte, pos int) (int,
 		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
+		case 4:
+			if string(data[keyStart:keyEnd]) == "meta" {
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 5:
 			if string(data[keyStart:keyEnd]) == "$type" {
 				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
@@ -971,6 +1016,7 @@ type ReportCreateActivity_Input struct {
 	EventId       gt.Option[int64]                    `json:"eventId,omitzero"`      // ID of the report moderation event. Resolves to the report created from that event. Exactly one of...
 	InternalNote  gt.Option[string]                   `json:"internalNote,omitzero"` // Optional moderator-only note. Not visible to reporters.
 	IsAutomated   gt.Option[bool]                     `json:"isAutomated,omitzero"`  // Set true when this activity is triggered by an automated process. Defaults to false.
+	Meta          json.RawMessage                     `json:"meta,omitempty"`        // Optional metadata for the report activities. Lifecycle and resolution fields are controlled by th...
 	PublicNote    gt.Option[string]                   `json:"publicNote,omitzero"`   // Optional public-facing note, potentially visible to the reporter.
 	ReportId      gt.Option[int64]                    `json:"reportId,omitzero"`     // ID of the report to record activity on. Exactly one of reportId or eventId must be provided.
 

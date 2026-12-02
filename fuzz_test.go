@@ -61,8 +61,11 @@ func FuzzParseNSID(f *testing.F) {
 func FuzzParseATURI(f *testing.F) {
 	f.Add("at://did:plc:abc123/app.bsky.feed.post/tid")
 	f.Add("at://user.bsky.social")
+	f.Add("at:space/did:plc:asdf123/com.example.group/default")
+	f.Add("at:space/did:plc:asdf123/com.example.group/default/did:plc:user1/com.atproto.feed.post/abc123")
 	f.Add("")
 	f.Add("at://")
+	f.Add("at:space/")
 
 	f.Fuzz(func(t *testing.T, s string) {
 		a, err := ParseATURI(s)
@@ -71,6 +74,55 @@ func FuzzParseATURI(f *testing.F) {
 		}
 		if a.String() != s {
 			t.Fatalf("round-trip mismatch: %q vs %q", a.String(), s)
+		}
+		norm := a.Normalize()
+		if _, err := ParseATURI(string(norm)); err != nil {
+			t.Fatalf("normalized ATURI %q invalid: %v", norm, err)
+		}
+		if norm.Normalize() != norm {
+			t.Fatalf("Normalize not idempotent: %q vs %q", norm, norm.Normalize())
+		}
+		if a.IsSpaceRef() {
+			if _, err := ParseSpaceRef(s); err != nil {
+				t.Fatalf("IsSpaceRef true for %q but ParseSpaceRef failed: %v", s, err)
+			}
+		}
+	})
+}
+
+// FuzzParseSpaceRef tests that SpaceRef parsing never panics and round-trips.
+func FuzzParseSpaceRef(f *testing.F) {
+	f.Add("at:space/did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.space.bookmarks/self")
+	f.Add("at:space/did:web:group.example.com/org.example.forum/3l9k2abc4def5")
+	f.Add("at:space/did:plc:asdf123/com.example.group/default/did:plc:user1/com.atproto.feed.post/abc123")
+	f.Add("at://did:plc:abc123/app.bsky.feed.post/tid")
+	f.Add("")
+
+	f.Fuzz(func(t *testing.T, s string) {
+		ref, err := ParseSpaceRef(s)
+		if err != nil {
+			return
+		}
+		if ref.String() != s {
+			t.Fatalf("round-trip mismatch: %q vs %q", ref.String(), s)
+		}
+		u, err := ParseATURI(s)
+		if err != nil {
+			t.Fatalf("valid SpaceRef %q rejected by ParseATURI: %v", s, err)
+		}
+		if !u.IsSpace() || !u.IsSpaceRef() {
+			t.Fatalf("expected IsSpace && IsSpaceRef for %q", s)
+		}
+		gotRef, ok := u.SpaceRef()
+		if !ok || gotRef != ref {
+			t.Fatalf("ATURI.SpaceRef mismatch: %q != %q", gotRef, ref)
+		}
+		norm := ref.Normalize()
+		if _, err := ParseSpaceRef(string(norm)); err != nil {
+			t.Fatalf("normalized SpaceRef %q invalid: %v", norm, err)
+		}
+		if norm.Normalize() != norm {
+			t.Fatalf("Normalize not idempotent: %q vs %q", norm, norm.Normalize())
 		}
 	})
 }

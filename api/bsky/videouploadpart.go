@@ -263,7 +263,10 @@ type VideoUploadPart_Output struct {
 // VideoUploadPart calls the XRPC procedure "app.bsky.video.uploadPart".
 //
 // Upload one part. Parts are idempotent and may be retried or re-sent while the session is created. Each expected length is derived from the upload size and part size, and Content-Length must match exactly. ETags are never exposed to clients.
-func VideoUploadPart(ctx context.Context, c *xrpc.Client, contentType string, body io.Reader) (*VideoUploadPart_Output, error) {
+func VideoUploadPart(ctx context.Context, c *xrpc.Client, jobId string, partNumber int64, contentType string, body io.Reader) (*VideoUploadPart_Output, error) {
+	params := map[string]any{}
+	params["jobId"] = jobId
+	params["partNumber"] = partNumber
 	var out VideoUploadPart_Output
-	return &out, c.Do(ctx, "POST", "app.bsky.video.uploadPart", contentType, nil, body, &out)
+	return &out, c.Do(ctx, "POST", "app.bsky.video.uploadPart", contentType, params, body, &out)
 }

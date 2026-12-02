@@ -217,9 +217,13 @@ func (s *LabelDefs_Label) UnmarshalCBORAt(data []byte, pos int) (int, error) {
 					s.Neg = gt.Some(v)
 				}
 			} else if string(data[keyStart:keyEnd]) == "sig" {
-				s.Sig, pos, err = cbor.ReadBytes(data, pos)
-				if err != nil {
-					return 0, err
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					s.Sig, pos, err = cbor.ReadBytes(data, pos)
+					if err != nil {
+						return 0, err
+					}
 				}
 			} else if string(data[keyStart:keyEnd]) == "src" {
 				s.Src, pos, err = cbor.ReadText(data, pos)
@@ -467,9 +471,16 @@ func (s *LabelDefs_Label) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 				s.Neg = gt.Some(v)
 			}
 		case "sig":
-			s.Sig, pos, err = cbor.ReadJSONBytesObject(data, pos)
-			if err != nil {
-				return 0, err
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				s.Sig, pos, err = cbor.ReadJSONBytesObject(data, pos)
+				if err != nil {
+					return 0, err
+				}
 			}
 		case "src":
 			s.Src, pos, err = cbor.ReadJSONString(data, pos)

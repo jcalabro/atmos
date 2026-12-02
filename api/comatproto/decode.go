@@ -9,8 +9,26 @@ import "fmt"
 // collection is not recognized or decoding fails.
 func DecodeRecord(collection string, data []byte) (any, error) {
 	switch collection {
+	case "com.atproto.label.record":
+		var v LabelRecord
+		if err := v.UnmarshalCBOR(data); err != nil {
+			return nil, err
+		}
+		return &v, nil
 	case "com.atproto.lexicon.schema":
 		var v LexiconSchema
+		if err := v.UnmarshalCBOR(data); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case "com.atproto.memberspace.member":
+		var v MemberspaceMember
+		if err := v.UnmarshalCBOR(data); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case "com.atproto.space.policy":
+		var v SpacePolicy
 		if err := v.UnmarshalCBOR(data); err != nil {
 			return nil, err
 		}

@@ -27,6 +27,7 @@ const MaxRotationKeys = 5
 // did:key forms are derived from each entry's PublicKey().DIDKey().
 type CreateParams struct {
 	SigningKey   crypto.PrivateKey
+	KEMKey       *crypto.P256PublicKey
 	RotationKeys []crypto.PrivateKey
 	Handle       atmos.Handle
 	PDS          string
@@ -71,13 +72,21 @@ func CreateDID(params CreateParams) (*Operation, atmos.DID, error) {
 		return nil, "", err
 	}
 
+	vms := map[string]string{
+		"atproto": params.SigningKey.PublicKey().DIDKey(),
+	}
+	if params.KEMKey != nil {
+		if params.KEMKey.Equal(params.SigningKey.PublicKey()) {
+			return nil, "", errors.New("plc: KEM key must not reuse the signing key")
+		}
+		vms["atproto_kem"] = params.KEMKey.DIDKey()
+	}
+
 	op := &Operation{
-		Type:         "plc_operation",
-		RotationKeys: rotKeyDIDs,
-		VerificationMethods: map[string]string{
-			"atproto": params.SigningKey.PublicKey().DIDKey(),
-		},
-		AlsoKnownAs: []string{"at://" + string(params.Handle)},
+		Type:                "plc_operation",
+		RotationKeys:        rotKeyDIDs,
+		VerificationMethods: vms,
+		AlsoKnownAs:         []string{"at://" + string(params.Handle)},
 		Services: map[string]Service{
 			"atproto_pds": {
 				Type:     "AtprotoPersonalDataServer",
@@ -157,6 +166,21 @@ func UpdateOp(prev *Operation, prevCID string, params UpdateParams) *Operation {
 	}
 
 	return op
+}
+
+// UpdateKEMKey builds an update operation that sets or rotates the
+// verificationMethods["atproto_kem"] entry while preserving all other fields
+// and sibling verification methods from prev.
+func UpdateKEMKey(prev *Operation, prevCID string, kemKey *crypto.P256PublicKey) (*Operation, error) {
+	if prev == nil {
+		return nil, errors.New("plc: previous operation is required")
+	}
+	if kemKey == nil {
+		return nil, errors.New("plc: KEM key is required")
+	}
+	op := UpdateOp(prev, prevCID, UpdateParams{})
+	op.VerificationMethods["atproto_kem"] = kemKey.DIDKey()
+	return op, nil
 }
 
 // NewTombstoneOp builds a tombstone operation.

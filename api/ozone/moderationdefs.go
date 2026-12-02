@@ -834,448 +834,6 @@ func (s *ModerationDefs_AccountHosting) UnmarshalJSONAt(data []byte, pos int) (i
 	}
 }
 
-// ModerationDefs_AccountStats is a "accountStats" in the tools.ozone.moderation.defs schema.
-//
-// Statistics about a particular account subject
-type ModerationDefs_AccountStats struct {
-	LexiconTypeID string           `json:"$type,omitempty"`
-	AppealCount   gt.Option[int64] `json:"appealCount,omitzero"`   // Total number of appeals against a moderation action on the account
-	EscalateCount gt.Option[int64] `json:"escalateCount,omitzero"` // Number of times the account was escalated
-	ReportCount   gt.Option[int64] `json:"reportCount,omitzero"`   // Total number of reports on the account
-	SuspendCount  gt.Option[int64] `json:"suspendCount,omitzero"`  // Number of times the account was suspended
-	TakedownCount gt.Option[int64] `json:"takedownCount,omitzero"` // Number of times the account was taken down
-
-	// extra preserves unknown fields for same-format round-trips.
-	extra []extraField
-}
-
-// Precomputed CBOR key tokens for ModerationDefs_AccountStats.
-var (
-	cborKey_ModerationDefs_AccountStats_dollar_type   = cbor.AppendTextKey(nil, "$type")
-	cborKey_ModerationDefs_AccountStats_appealCount   = cbor.AppendTextKey(nil, "appealCount")
-	cborKey_ModerationDefs_AccountStats_reportCount   = cbor.AppendTextKey(nil, "reportCount")
-	cborKey_ModerationDefs_AccountStats_suspendCount  = cbor.AppendTextKey(nil, "suspendCount")
-	cborKey_ModerationDefs_AccountStats_escalateCount = cbor.AppendTextKey(nil, "escalateCount")
-	cborKey_ModerationDefs_AccountStats_takedownCount = cbor.AppendTextKey(nil, "takedownCount")
-)
-
-func (s *ModerationDefs_AccountStats) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
-}
-
-func (s *ModerationDefs_AccountStats) AppendCBOR(buf []byte) ([]byte, error) {
-	n := 0 + countExtra(s.extra, extraEncodingCBOR)
-	if s.LexiconTypeID != "" {
-		n++
-	}
-	if s.AppealCount.HasVal() {
-		n++
-	}
-	if s.ReportCount.HasVal() {
-		n++
-	}
-	if s.SuspendCount.HasVal() {
-		n++
-	}
-	if s.EscalateCount.HasVal() {
-		n++
-	}
-	if s.TakedownCount.HasVal() {
-		n++
-	}
-	buf = cbor.AppendMapHeader(buf, uint64(n))
-	if len(s.extra) > 0 {
-		ei := 0
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
-		if s.LexiconTypeID != "" {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_dollar_type...)
-			buf = cbor.AppendText(buf, s.LexiconTypeID)
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "appealCount", buf)
-		if s.AppealCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_appealCount...)
-			buf = cbor.AppendInt(buf, s.AppealCount.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "reportCount", buf)
-		if s.ReportCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_reportCount...)
-			buf = cbor.AppendInt(buf, s.ReportCount.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "suspendCount", buf)
-		if s.SuspendCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_suspendCount...)
-			buf = cbor.AppendInt(buf, s.SuspendCount.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "escalateCount", buf)
-		if s.EscalateCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_escalateCount...)
-			buf = cbor.AppendInt(buf, s.EscalateCount.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "takedownCount", buf)
-		if s.TakedownCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_takedownCount...)
-			buf = cbor.AppendInt(buf, s.TakedownCount.Val())
-		}
-		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
-	} else {
-		if s.LexiconTypeID != "" {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_dollar_type...)
-			buf = cbor.AppendText(buf, s.LexiconTypeID)
-		}
-		if s.AppealCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_appealCount...)
-			buf = cbor.AppendInt(buf, s.AppealCount.Val())
-		}
-		if s.ReportCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_reportCount...)
-			buf = cbor.AppendInt(buf, s.ReportCount.Val())
-		}
-		if s.SuspendCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_suspendCount...)
-			buf = cbor.AppendInt(buf, s.SuspendCount.Val())
-		}
-		if s.EscalateCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_escalateCount...)
-			buf = cbor.AppendInt(buf, s.EscalateCount.Val())
-		}
-		if s.TakedownCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_AccountStats_takedownCount...)
-			buf = cbor.AppendInt(buf, s.TakedownCount.Val())
-		}
-	}
-	return buf, nil
-}
-
-func (s *ModerationDefs_AccountStats) UnmarshalCBOR(data []byte) error {
-	pos, err := s.UnmarshalCBORAt(data, 0)
-	if err != nil {
-		return err
-	}
-	return cbor.CheckTrailingData(pos, len(data))
-}
-
-func (s *ModerationDefs_AccountStats) UnmarshalCBORAt(data []byte, pos int) (int, error) {
-	s.extra = clearExtra(s.extra, extraEncodingCBOR)
-	count, pos, err := cbor.ReadMapHeader(data, pos)
-	if err != nil {
-		return 0, err
-	}
-	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
-	for i := uint64(0); i < count; i++ {
-		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
-		if err != nil {
-			return 0, err
-		}
-		if keyOrderValid {
-			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
-				return 0, err
-			}
-		}
-		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
-		pos = newPos
-		switch keyEnd - keyStart {
-		case 5:
-			if string(data[keyStart:keyEnd]) == "$type" {
-				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				valueStart := pos
-				pos, err = cbor.SkipValue(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
-			}
-		case 11:
-			if string(data[keyStart:keyEnd]) == "appealCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.AppealCount = gt.Some(v)
-				}
-			} else if string(data[keyStart:keyEnd]) == "reportCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.ReportCount = gt.Some(v)
-				}
-			} else {
-				valueStart := pos
-				pos, err = cbor.SkipValue(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
-			}
-		case 12:
-			if string(data[keyStart:keyEnd]) == "suspendCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.SuspendCount = gt.Some(v)
-				}
-			} else {
-				valueStart := pos
-				pos, err = cbor.SkipValue(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
-			}
-		case 13:
-			if string(data[keyStart:keyEnd]) == "escalateCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.EscalateCount = gt.Some(v)
-				}
-			} else if string(data[keyStart:keyEnd]) == "takedownCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.TakedownCount = gt.Some(v)
-				}
-			} else {
-				valueStart := pos
-				pos, err = cbor.SkipValue(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
-			}
-		default:
-			valueStart := pos
-			pos, err = cbor.SkipValue(data, pos)
-			if err != nil {
-				return 0, err
-			}
-			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
-		}
-	}
-	return pos, nil
-}
-
-// Precomputed JSON key tokens for ModerationDefs_AccountStats.
-var (
-	jsonKey_ModerationDefs_AccountStats_dollar_type   = []byte("\"$type\":")
-	jsonKey_ModerationDefs_AccountStats_appealCount   = []byte("\"appealCount\":")
-	jsonKey_ModerationDefs_AccountStats_escalateCount = []byte("\"escalateCount\":")
-	jsonKey_ModerationDefs_AccountStats_reportCount   = []byte("\"reportCount\":")
-	jsonKey_ModerationDefs_AccountStats_suspendCount  = []byte("\"suspendCount\":")
-	jsonKey_ModerationDefs_AccountStats_takedownCount = []byte("\"takedownCount\":")
-)
-
-func (s *ModerationDefs_AccountStats) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
-}
-
-func (s *ModerationDefs_AccountStats) AppendJSON(buf []byte) ([]byte, error) {
-	buf = append(buf, '{')
-	first := true
-	if s.LexiconTypeID != "" {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_AccountStats_dollar_type...)
-		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
-		first = false
-	}
-	if s.AppealCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_AccountStats_appealCount...)
-		buf = cbor.AppendJSONInt(buf, s.AppealCount.Val())
-		first = false
-	}
-	if s.EscalateCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_AccountStats_escalateCount...)
-		buf = cbor.AppendJSONInt(buf, s.EscalateCount.Val())
-		first = false
-	}
-	if s.ReportCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_AccountStats_reportCount...)
-		buf = cbor.AppendJSONInt(buf, s.ReportCount.Val())
-		first = false
-	}
-	if s.SuspendCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_AccountStats_suspendCount...)
-		buf = cbor.AppendJSONInt(buf, s.SuspendCount.Val())
-		first = false
-	}
-	if s.TakedownCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_AccountStats_takedownCount...)
-		buf = cbor.AppendJSONInt(buf, s.TakedownCount.Val())
-		first = false
-	}
-	for _, ef := range s.extra {
-		if ef.Encoding != extraEncodingJSON {
-			continue
-		}
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = cbor.AppendJSONString(buf, ef.Key)
-		buf = append(buf, ':')
-		buf = append(buf, ef.Value...)
-		first = false
-	}
-	buf = append(buf, '}')
-	return buf, nil
-}
-
-func (s *ModerationDefs_AccountStats) UnmarshalJSON(data []byte) error {
-	_, err := s.UnmarshalJSONAt(data, 0)
-	return err
-}
-
-func (s *ModerationDefs_AccountStats) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	s.extra = clearExtra(s.extra, extraEncodingJSON)
-	var err error
-	pos, err = cbor.ReadJSONObjectStart(data, pos)
-	if err != nil {
-		return 0, err
-	}
-	for {
-		var done bool
-		pos, done = cbor.ReadJSONObjectEnd(data, pos)
-		if done {
-			return pos, nil
-		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
-		if err != nil {
-			return 0, err
-		}
-		switch key {
-		case "$type":
-			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
-			if err != nil {
-				return 0, err
-			}
-		case "appealCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.AppealCount = gt.Some(v)
-			}
-		case "escalateCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.EscalateCount = gt.Some(v)
-			}
-		case "reportCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.ReportCount = gt.Some(v)
-			}
-		case "suspendCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.SuspendCount = gt.Some(v)
-			}
-		case "takedownCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.TakedownCount = gt.Some(v)
-			}
-		default:
-			valueStart := pos
-			pos, err = cbor.SkipJSONValue(data, pos)
-			if err != nil {
-				return 0, err
-			}
-			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
-		}
-		pos = cbor.SkipJSONComma(data, pos)
-	}
-}
-
 // ModerationDefs_AccountStrike is a "accountStrike" in the tools.ozone.moderation.defs schema.
 //
 // Strike information for an account
@@ -7414,10 +6972,14 @@ func (s *ModerationDefs_ModEventPriorityScore) UnmarshalJSONAt(data []byte, pos 
 //
 // Report a subject
 type ModerationDefs_ModEventReport struct {
-	LexiconTypeID   string                               `json:"$type,omitempty"`
-	Comment         gt.Option[string]                    `json:"comment,omitzero"`
-	IsReporterMuted gt.Option[bool]                      `json:"isReporterMuted,omitzero"` // Set to true if the reporter was muted from reporting at the time of the event. These reports won'...
-	ReportType      comatproto.ModerationDefs_ReasonType `json:"reportType"`
+	LexiconTypeID     string                               `json:"$type,omitempty"`
+	AppealActionId    gt.Option[int64]                     `json:"appealActionId,omitzero"`
+	AppealActionType  gt.Option[string]                    `json:"appealActionType,omitzero"` // Action reference type recorded when this appeal was submitted.
+	AppealLabel       gt.Option[string]                    `json:"appealLabel,omitzero"`
+	AppealSubmittedBy gt.Option[string]                    `json:"appealSubmittedBy,omitzero"` // Moderator who submitted this appeal on behalf of the affected account. Returned by moderator even...
+	Comment           gt.Option[string]                    `json:"comment,omitzero"`
+	IsReporterMuted   gt.Option[bool]                      `json:"isReporterMuted,omitzero"` // Set to true if the reporter was muted from reporting at the time of the event. These reports won'...
+	ReportType        comatproto.ModerationDefs_ReasonType `json:"reportType"`
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -7425,10 +6987,14 @@ type ModerationDefs_ModEventReport struct {
 
 // Precomputed CBOR key tokens for ModerationDefs_ModEventReport.
 var (
-	cborKey_ModerationDefs_ModEventReport_dollar_type     = cbor.AppendTextKey(nil, "$type")
-	cborKey_ModerationDefs_ModEventReport_comment         = cbor.AppendTextKey(nil, "comment")
-	cborKey_ModerationDefs_ModEventReport_reportType      = cbor.AppendTextKey(nil, "reportType")
-	cborKey_ModerationDefs_ModEventReport_isReporterMuted = cbor.AppendTextKey(nil, "isReporterMuted")
+	cborKey_ModerationDefs_ModEventReport_dollar_type       = cbor.AppendTextKey(nil, "$type")
+	cborKey_ModerationDefs_ModEventReport_comment           = cbor.AppendTextKey(nil, "comment")
+	cborKey_ModerationDefs_ModEventReport_reportType        = cbor.AppendTextKey(nil, "reportType")
+	cborKey_ModerationDefs_ModEventReport_appealLabel       = cbor.AppendTextKey(nil, "appealLabel")
+	cborKey_ModerationDefs_ModEventReport_appealActionId    = cbor.AppendTextKey(nil, "appealActionId")
+	cborKey_ModerationDefs_ModEventReport_isReporterMuted   = cbor.AppendTextKey(nil, "isReporterMuted")
+	cborKey_ModerationDefs_ModEventReport_appealActionType  = cbor.AppendTextKey(nil, "appealActionType")
+	cborKey_ModerationDefs_ModEventReport_appealSubmittedBy = cbor.AppendTextKey(nil, "appealSubmittedBy")
 )
 
 func (s *ModerationDefs_ModEventReport) MarshalCBOR() ([]byte, error) {
@@ -7443,7 +7009,19 @@ func (s *ModerationDefs_ModEventReport) AppendCBOR(buf []byte) ([]byte, error) {
 	if s.Comment.HasVal() {
 		n++
 	}
+	if s.AppealLabel.HasVal() {
+		n++
+	}
+	if s.AppealActionId.HasVal() {
+		n++
+	}
 	if s.IsReporterMuted.HasVal() {
+		n++
+	}
+	if s.AppealActionType.HasVal() {
+		n++
+	}
+	if s.AppealSubmittedBy.HasVal() {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -7462,10 +7040,30 @@ func (s *ModerationDefs_ModEventReport) AppendCBOR(buf []byte) ([]byte, error) {
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "reportType", buf)
 		buf = append(buf, cborKey_ModerationDefs_ModEventReport_reportType...)
 		buf = cbor.AppendText(buf, s.ReportType)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "appealLabel", buf)
+		if s.AppealLabel.HasVal() {
+			buf = append(buf, cborKey_ModerationDefs_ModEventReport_appealLabel...)
+			buf = cbor.AppendText(buf, s.AppealLabel.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "appealActionId", buf)
+		if s.AppealActionId.HasVal() {
+			buf = append(buf, cborKey_ModerationDefs_ModEventReport_appealActionId...)
+			buf = cbor.AppendInt(buf, s.AppealActionId.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "isReporterMuted", buf)
 		if s.IsReporterMuted.HasVal() {
 			buf = append(buf, cborKey_ModerationDefs_ModEventReport_isReporterMuted...)
 			buf = cbor.AppendBool(buf, s.IsReporterMuted.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "appealActionType", buf)
+		if s.AppealActionType.HasVal() {
+			buf = append(buf, cborKey_ModerationDefs_ModEventReport_appealActionType...)
+			buf = cbor.AppendText(buf, s.AppealActionType.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "appealSubmittedBy", buf)
+		if s.AppealSubmittedBy.HasVal() {
+			buf = append(buf, cborKey_ModerationDefs_ModEventReport_appealSubmittedBy...)
+			buf = cbor.AppendText(buf, s.AppealSubmittedBy.Val())
 		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
@@ -7479,9 +7077,25 @@ func (s *ModerationDefs_ModEventReport) AppendCBOR(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, cborKey_ModerationDefs_ModEventReport_reportType...)
 		buf = cbor.AppendText(buf, s.ReportType)
+		if s.AppealLabel.HasVal() {
+			buf = append(buf, cborKey_ModerationDefs_ModEventReport_appealLabel...)
+			buf = cbor.AppendText(buf, s.AppealLabel.Val())
+		}
+		if s.AppealActionId.HasVal() {
+			buf = append(buf, cborKey_ModerationDefs_ModEventReport_appealActionId...)
+			buf = cbor.AppendInt(buf, s.AppealActionId.Val())
+		}
 		if s.IsReporterMuted.HasVal() {
 			buf = append(buf, cborKey_ModerationDefs_ModEventReport_isReporterMuted...)
 			buf = cbor.AppendBool(buf, s.IsReporterMuted.Val())
+		}
+		if s.AppealActionType.HasVal() {
+			buf = append(buf, cborKey_ModerationDefs_ModEventReport_appealActionType...)
+			buf = cbor.AppendText(buf, s.AppealActionType.Val())
+		}
+		if s.AppealSubmittedBy.HasVal() {
+			buf = append(buf, cborKey_ModerationDefs_ModEventReport_appealSubmittedBy...)
+			buf = cbor.AppendText(buf, s.AppealSubmittedBy.Val())
 		}
 	}
 	return buf, nil
@@ -7565,6 +7179,46 @@ func (s *ModerationDefs_ModEventReport) UnmarshalCBORAt(data []byte, pos int) (i
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "appealLabel" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AppealLabel = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 14:
+			if string(data[keyStart:keyEnd]) == "appealActionId" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AppealActionId = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 15:
 			if string(data[keyStart:keyEnd]) == "isReporterMuted" {
 				if cbor.IsNull(data, pos) {
@@ -7576,6 +7230,46 @@ func (s *ModerationDefs_ModEventReport) UnmarshalCBORAt(data []byte, pos int) (i
 						return 0, err
 					}
 					s.IsReporterMuted = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 16:
+			if string(data[keyStart:keyEnd]) == "appealActionType" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AppealActionType = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 17:
+			if string(data[keyStart:keyEnd]) == "appealSubmittedBy" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AppealSubmittedBy = gt.Some(v)
 				}
 			} else {
 				valueStart := pos
@@ -7599,10 +7293,14 @@ func (s *ModerationDefs_ModEventReport) UnmarshalCBORAt(data []byte, pos int) (i
 
 // Precomputed JSON key tokens for ModerationDefs_ModEventReport.
 var (
-	jsonKey_ModerationDefs_ModEventReport_dollar_type     = []byte("\"$type\":")
-	jsonKey_ModerationDefs_ModEventReport_comment         = []byte("\"comment\":")
-	jsonKey_ModerationDefs_ModEventReport_isReporterMuted = []byte("\"isReporterMuted\":")
-	jsonKey_ModerationDefs_ModEventReport_reportType      = []byte("\"reportType\":")
+	jsonKey_ModerationDefs_ModEventReport_dollar_type       = []byte("\"$type\":")
+	jsonKey_ModerationDefs_ModEventReport_appealActionId    = []byte("\"appealActionId\":")
+	jsonKey_ModerationDefs_ModEventReport_appealActionType  = []byte("\"appealActionType\":")
+	jsonKey_ModerationDefs_ModEventReport_appealLabel       = []byte("\"appealLabel\":")
+	jsonKey_ModerationDefs_ModEventReport_appealSubmittedBy = []byte("\"appealSubmittedBy\":")
+	jsonKey_ModerationDefs_ModEventReport_comment           = []byte("\"comment\":")
+	jsonKey_ModerationDefs_ModEventReport_isReporterMuted   = []byte("\"isReporterMuted\":")
+	jsonKey_ModerationDefs_ModEventReport_reportType        = []byte("\"reportType\":")
 )
 
 func (s *ModerationDefs_ModEventReport) MarshalJSON() ([]byte, error) {
@@ -7618,6 +7316,38 @@ func (s *ModerationDefs_ModEventReport) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_ModerationDefs_ModEventReport_dollar_type...)
 		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
+		first = false
+	}
+	if s.AppealActionId.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ModerationDefs_ModEventReport_appealActionId...)
+		buf = cbor.AppendJSONInt(buf, s.AppealActionId.Val())
+		first = false
+	}
+	if s.AppealActionType.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ModerationDefs_ModEventReport_appealActionType...)
+		buf = cbor.AppendJSONString(buf, s.AppealActionType.Val())
+		first = false
+	}
+	if s.AppealLabel.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ModerationDefs_ModEventReport_appealLabel...)
+		buf = cbor.AppendJSONString(buf, s.AppealLabel.Val())
+		first = false
+	}
+	if s.AppealSubmittedBy.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ModerationDefs_ModEventReport_appealSubmittedBy...)
+		buf = cbor.AppendJSONString(buf, s.AppealSubmittedBy.Val())
 		first = false
 	}
 	if s.Comment.HasVal() {
@@ -7686,6 +7416,62 @@ func (s *ModerationDefs_ModEventReport) UnmarshalJSONAt(data []byte, pos int) (i
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
 				return 0, err
+			}
+		case "appealActionId":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AppealActionId = gt.Some(v)
+			}
+		case "appealActionType":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AppealActionType = gt.Some(v)
+			}
+		case "appealLabel":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AppealLabel = gt.Some(v)
+			}
+		case "appealSubmittedBy":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AppealSubmittedBy = gt.Some(v)
 			}
 		case "comment":
 			if cbor.IsJSONNull(data, pos) {
@@ -7968,11 +7754,12 @@ func (s *ModerationDefs_ModEventResolveAppeal) UnmarshalJSONAt(data []byte, pos 
 //
 // Revert take down action on a subject
 type ModerationDefs_ModEventReverseTakedown struct {
-	LexiconTypeID string            `json:"$type,omitempty"`
-	Comment       gt.Option[string] `json:"comment,omitzero"`       // Describe reasoning behind the reversal.
-	Policies      []string          `json:"policies,omitempty"`     // Names/Keywords of the policy infraction for which takedown is being reversed.
-	SeverityLevel gt.Option[string] `json:"severityLevel,omitzero"` // Severity level of the violation. Usually set from the last policy infraction's severity.
-	StrikeCount   gt.Option[int64]  `json:"strikeCount,omitzero"`   // Number of strikes to subtract from the user's strike count. Usually set from the last policy infr...
+	LexiconTypeID   string            `json:"$type,omitempty"`
+	Comment         gt.Option[string] `json:"comment,omitzero"`         // Describe reasoning behind the reversal.
+	Policies        []string          `json:"policies,omitempty"`       // Names/Keywords of the policy infraction for which takedown is being reversed.
+	SeverityLevel   gt.Option[string] `json:"severityLevel,omitzero"`   // Severity level of the violation. Usually set from the last policy infraction's severity.
+	StrikeCount     gt.Option[int64]  `json:"strikeCount,omitzero"`     // Number of strikes to subtract from the user's strike count. Usually set from the last policy infr...
+	StrikeExpiresAt gt.Option[string] `json:"strikeExpiresAt,omitzero"` // When the strike should expire. If not provided, the strike never expires.
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -7980,11 +7767,12 @@ type ModerationDefs_ModEventReverseTakedown struct {
 
 // Precomputed CBOR key tokens for ModerationDefs_ModEventReverseTakedown.
 var (
-	cborKey_ModerationDefs_ModEventReverseTakedown_dollar_type   = cbor.AppendTextKey(nil, "$type")
-	cborKey_ModerationDefs_ModEventReverseTakedown_comment       = cbor.AppendTextKey(nil, "comment")
-	cborKey_ModerationDefs_ModEventReverseTakedown_policies      = cbor.AppendTextKey(nil, "policies")
-	cborKey_ModerationDefs_ModEventReverseTakedown_strikeCount   = cbor.AppendTextKey(nil, "strikeCount")
-	cborKey_ModerationDefs_ModEventReverseTakedown_severityLevel = cbor.AppendTextKey(nil, "severityLevel")
+	cborKey_ModerationDefs_ModEventReverseTakedown_dollar_type     = cbor.AppendTextKey(nil, "$type")
+	cborKey_ModerationDefs_ModEventReverseTakedown_comment         = cbor.AppendTextKey(nil, "comment")
+	cborKey_ModerationDefs_ModEventReverseTakedown_policies        = cbor.AppendTextKey(nil, "policies")
+	cborKey_ModerationDefs_ModEventReverseTakedown_strikeCount     = cbor.AppendTextKey(nil, "strikeCount")
+	cborKey_ModerationDefs_ModEventReverseTakedown_severityLevel   = cbor.AppendTextKey(nil, "severityLevel")
+	cborKey_ModerationDefs_ModEventReverseTakedown_strikeExpiresAt = cbor.AppendTextKey(nil, "strikeExpiresAt")
 )
 
 func (s *ModerationDefs_ModEventReverseTakedown) MarshalCBOR() ([]byte, error) {
@@ -8006,6 +7794,9 @@ func (s *ModerationDefs_ModEventReverseTakedown) AppendCBOR(buf []byte) ([]byte,
 		n++
 	}
 	if s.SeverityLevel.HasVal() {
+		n++
+	}
+	if s.StrikeExpiresAt.HasVal() {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -8039,6 +7830,11 @@ func (s *ModerationDefs_ModEventReverseTakedown) AppendCBOR(buf []byte) ([]byte,
 			buf = append(buf, cborKey_ModerationDefs_ModEventReverseTakedown_severityLevel...)
 			buf = cbor.AppendText(buf, s.SeverityLevel.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "strikeExpiresAt", buf)
+		if s.StrikeExpiresAt.HasVal() {
+			buf = append(buf, cborKey_ModerationDefs_ModEventReverseTakedown_strikeExpiresAt...)
+			buf = cbor.AppendText(buf, s.StrikeExpiresAt.Val())
+		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
 		if s.LexiconTypeID != "" {
@@ -8063,6 +7859,10 @@ func (s *ModerationDefs_ModEventReverseTakedown) AppendCBOR(buf []byte) ([]byte,
 		if s.SeverityLevel.HasVal() {
 			buf = append(buf, cborKey_ModerationDefs_ModEventReverseTakedown_severityLevel...)
 			buf = cbor.AppendText(buf, s.SeverityLevel.Val())
+		}
+		if s.StrikeExpiresAt.HasVal() {
+			buf = append(buf, cborKey_ModerationDefs_ModEventReverseTakedown_strikeExpiresAt...)
+			buf = cbor.AppendText(buf, s.StrikeExpiresAt.Val())
 		}
 	}
 	return buf, nil
@@ -8199,6 +7999,26 @@ func (s *ModerationDefs_ModEventReverseTakedown) UnmarshalCBORAt(data []byte, po
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 15:
+			if string(data[keyStart:keyEnd]) == "strikeExpiresAt" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.StrikeExpiresAt = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipValue(data, pos)
@@ -8213,11 +8033,12 @@ func (s *ModerationDefs_ModEventReverseTakedown) UnmarshalCBORAt(data []byte, po
 
 // Precomputed JSON key tokens for ModerationDefs_ModEventReverseTakedown.
 var (
-	jsonKey_ModerationDefs_ModEventReverseTakedown_dollar_type   = []byte("\"$type\":")
-	jsonKey_ModerationDefs_ModEventReverseTakedown_comment       = []byte("\"comment\":")
-	jsonKey_ModerationDefs_ModEventReverseTakedown_policies      = []byte("\"policies\":")
-	jsonKey_ModerationDefs_ModEventReverseTakedown_severityLevel = []byte("\"severityLevel\":")
-	jsonKey_ModerationDefs_ModEventReverseTakedown_strikeCount   = []byte("\"strikeCount\":")
+	jsonKey_ModerationDefs_ModEventReverseTakedown_dollar_type     = []byte("\"$type\":")
+	jsonKey_ModerationDefs_ModEventReverseTakedown_comment         = []byte("\"comment\":")
+	jsonKey_ModerationDefs_ModEventReverseTakedown_policies        = []byte("\"policies\":")
+	jsonKey_ModerationDefs_ModEventReverseTakedown_severityLevel   = []byte("\"severityLevel\":")
+	jsonKey_ModerationDefs_ModEventReverseTakedown_strikeCount     = []byte("\"strikeCount\":")
+	jsonKey_ModerationDefs_ModEventReverseTakedown_strikeExpiresAt = []byte("\"strikeExpiresAt\":")
 )
 
 func (s *ModerationDefs_ModEventReverseTakedown) MarshalJSON() ([]byte, error) {
@@ -8272,6 +8093,14 @@ func (s *ModerationDefs_ModEventReverseTakedown) AppendJSON(buf []byte) ([]byte,
 		}
 		buf = append(buf, jsonKey_ModerationDefs_ModEventReverseTakedown_strikeCount...)
 		buf = cbor.AppendJSONInt(buf, s.StrikeCount.Val())
+		first = false
+	}
+	if s.StrikeExpiresAt.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ModerationDefs_ModEventReverseTakedown_strikeExpiresAt...)
+		buf = cbor.AppendJSONString(buf, s.StrikeExpiresAt.Val())
 		first = false
 	}
 	for _, ef := range s.extra {
@@ -8387,6 +8216,20 @@ func (s *ModerationDefs_ModEventReverseTakedown) UnmarshalJSONAt(data []byte, po
 					return 0, err
 				}
 				s.StrikeCount = gt.Some(v)
+			}
+		case "strikeExpiresAt":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.StrikeExpiresAt = gt.Some(v)
 			}
 		default:
 			valueStart := pos
@@ -15769,592 +15612,6 @@ func (s *ModerationDefs_RecordViewNotFound) UnmarshalJSONAt(data []byte, pos int
 	}
 }
 
-// ModerationDefs_RecordsStats is a "recordsStats" in the tools.ozone.moderation.defs schema.
-//
-// Statistics about a set of record subject items
-type ModerationDefs_RecordsStats struct {
-	LexiconTypeID  string           `json:"$type,omitempty"`
-	AppealedCount  gt.Option[int64] `json:"appealedCount,omitzero"`  // Number of items that were appealed at least once
-	EscalatedCount gt.Option[int64] `json:"escalatedCount,omitzero"` // Number of items that were escalated at least once
-	PendingCount   gt.Option[int64] `json:"pendingCount,omitzero"`   // Number of item currently in "reviewOpen" or "reviewEscalated" state
-	ProcessedCount gt.Option[int64] `json:"processedCount,omitzero"` // Number of item currently in "reviewNone" or "reviewClosed" state
-	ReportedCount  gt.Option[int64] `json:"reportedCount,omitzero"`  // Number of items that were reported at least once
-	SubjectCount   gt.Option[int64] `json:"subjectCount,omitzero"`   // Total number of item in the set
-	TakendownCount gt.Option[int64] `json:"takendownCount,omitzero"` // Number of item currently taken down
-	TotalReports   gt.Option[int64] `json:"totalReports,omitzero"`   // Cumulative sum of the number of reports on the items in the set
-
-	// extra preserves unknown fields for same-format round-trips.
-	extra []extraField
-}
-
-// Precomputed CBOR key tokens for ModerationDefs_RecordsStats.
-var (
-	cborKey_ModerationDefs_RecordsStats_dollar_type    = cbor.AppendTextKey(nil, "$type")
-	cborKey_ModerationDefs_RecordsStats_pendingCount   = cbor.AppendTextKey(nil, "pendingCount")
-	cborKey_ModerationDefs_RecordsStats_subjectCount   = cbor.AppendTextKey(nil, "subjectCount")
-	cborKey_ModerationDefs_RecordsStats_totalReports   = cbor.AppendTextKey(nil, "totalReports")
-	cborKey_ModerationDefs_RecordsStats_appealedCount  = cbor.AppendTextKey(nil, "appealedCount")
-	cborKey_ModerationDefs_RecordsStats_reportedCount  = cbor.AppendTextKey(nil, "reportedCount")
-	cborKey_ModerationDefs_RecordsStats_escalatedCount = cbor.AppendTextKey(nil, "escalatedCount")
-	cborKey_ModerationDefs_RecordsStats_processedCount = cbor.AppendTextKey(nil, "processedCount")
-	cborKey_ModerationDefs_RecordsStats_takendownCount = cbor.AppendTextKey(nil, "takendownCount")
-)
-
-func (s *ModerationDefs_RecordsStats) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
-}
-
-func (s *ModerationDefs_RecordsStats) AppendCBOR(buf []byte) ([]byte, error) {
-	n := 0 + countExtra(s.extra, extraEncodingCBOR)
-	if s.LexiconTypeID != "" {
-		n++
-	}
-	if s.PendingCount.HasVal() {
-		n++
-	}
-	if s.SubjectCount.HasVal() {
-		n++
-	}
-	if s.TotalReports.HasVal() {
-		n++
-	}
-	if s.AppealedCount.HasVal() {
-		n++
-	}
-	if s.ReportedCount.HasVal() {
-		n++
-	}
-	if s.EscalatedCount.HasVal() {
-		n++
-	}
-	if s.ProcessedCount.HasVal() {
-		n++
-	}
-	if s.TakendownCount.HasVal() {
-		n++
-	}
-	buf = cbor.AppendMapHeader(buf, uint64(n))
-	if len(s.extra) > 0 {
-		ei := 0
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
-		if s.LexiconTypeID != "" {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_dollar_type...)
-			buf = cbor.AppendText(buf, s.LexiconTypeID)
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "pendingCount", buf)
-		if s.PendingCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_pendingCount...)
-			buf = cbor.AppendInt(buf, s.PendingCount.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "subjectCount", buf)
-		if s.SubjectCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_subjectCount...)
-			buf = cbor.AppendInt(buf, s.SubjectCount.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "totalReports", buf)
-		if s.TotalReports.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_totalReports...)
-			buf = cbor.AppendInt(buf, s.TotalReports.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "appealedCount", buf)
-		if s.AppealedCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_appealedCount...)
-			buf = cbor.AppendInt(buf, s.AppealedCount.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "reportedCount", buf)
-		if s.ReportedCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_reportedCount...)
-			buf = cbor.AppendInt(buf, s.ReportedCount.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "escalatedCount", buf)
-		if s.EscalatedCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_escalatedCount...)
-			buf = cbor.AppendInt(buf, s.EscalatedCount.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "processedCount", buf)
-		if s.ProcessedCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_processedCount...)
-			buf = cbor.AppendInt(buf, s.ProcessedCount.Val())
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "takendownCount", buf)
-		if s.TakendownCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_takendownCount...)
-			buf = cbor.AppendInt(buf, s.TakendownCount.Val())
-		}
-		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
-	} else {
-		if s.LexiconTypeID != "" {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_dollar_type...)
-			buf = cbor.AppendText(buf, s.LexiconTypeID)
-		}
-		if s.PendingCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_pendingCount...)
-			buf = cbor.AppendInt(buf, s.PendingCount.Val())
-		}
-		if s.SubjectCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_subjectCount...)
-			buf = cbor.AppendInt(buf, s.SubjectCount.Val())
-		}
-		if s.TotalReports.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_totalReports...)
-			buf = cbor.AppendInt(buf, s.TotalReports.Val())
-		}
-		if s.AppealedCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_appealedCount...)
-			buf = cbor.AppendInt(buf, s.AppealedCount.Val())
-		}
-		if s.ReportedCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_reportedCount...)
-			buf = cbor.AppendInt(buf, s.ReportedCount.Val())
-		}
-		if s.EscalatedCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_escalatedCount...)
-			buf = cbor.AppendInt(buf, s.EscalatedCount.Val())
-		}
-		if s.ProcessedCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_processedCount...)
-			buf = cbor.AppendInt(buf, s.ProcessedCount.Val())
-		}
-		if s.TakendownCount.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_RecordsStats_takendownCount...)
-			buf = cbor.AppendInt(buf, s.TakendownCount.Val())
-		}
-	}
-	return buf, nil
-}
-
-func (s *ModerationDefs_RecordsStats) UnmarshalCBOR(data []byte) error {
-	pos, err := s.UnmarshalCBORAt(data, 0)
-	if err != nil {
-		return err
-	}
-	return cbor.CheckTrailingData(pos, len(data))
-}
-
-func (s *ModerationDefs_RecordsStats) UnmarshalCBORAt(data []byte, pos int) (int, error) {
-	s.extra = clearExtra(s.extra, extraEncodingCBOR)
-	count, pos, err := cbor.ReadMapHeader(data, pos)
-	if err != nil {
-		return 0, err
-	}
-	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
-	for i := uint64(0); i < count; i++ {
-		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
-		if err != nil {
-			return 0, err
-		}
-		if keyOrderValid {
-			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
-				return 0, err
-			}
-		}
-		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
-		pos = newPos
-		switch keyEnd - keyStart {
-		case 5:
-			if string(data[keyStart:keyEnd]) == "$type" {
-				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				valueStart := pos
-				pos, err = cbor.SkipValue(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
-			}
-		case 12:
-			if string(data[keyStart:keyEnd]) == "pendingCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.PendingCount = gt.Some(v)
-				}
-			} else if string(data[keyStart:keyEnd]) == "subjectCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.SubjectCount = gt.Some(v)
-				}
-			} else if string(data[keyStart:keyEnd]) == "totalReports" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.TotalReports = gt.Some(v)
-				}
-			} else {
-				valueStart := pos
-				pos, err = cbor.SkipValue(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
-			}
-		case 13:
-			if string(data[keyStart:keyEnd]) == "appealedCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.AppealedCount = gt.Some(v)
-				}
-			} else if string(data[keyStart:keyEnd]) == "reportedCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.ReportedCount = gt.Some(v)
-				}
-			} else {
-				valueStart := pos
-				pos, err = cbor.SkipValue(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
-			}
-		case 14:
-			if string(data[keyStart:keyEnd]) == "escalatedCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.EscalatedCount = gt.Some(v)
-				}
-			} else if string(data[keyStart:keyEnd]) == "processedCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.ProcessedCount = gt.Some(v)
-				}
-			} else if string(data[keyStart:keyEnd]) == "takendownCount" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v int64
-					v, pos, err = cbor.ReadInt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.TakendownCount = gt.Some(v)
-				}
-			} else {
-				valueStart := pos
-				pos, err = cbor.SkipValue(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
-			}
-		default:
-			valueStart := pos
-			pos, err = cbor.SkipValue(data, pos)
-			if err != nil {
-				return 0, err
-			}
-			s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
-		}
-	}
-	return pos, nil
-}
-
-// Precomputed JSON key tokens for ModerationDefs_RecordsStats.
-var (
-	jsonKey_ModerationDefs_RecordsStats_dollar_type    = []byte("\"$type\":")
-	jsonKey_ModerationDefs_RecordsStats_appealedCount  = []byte("\"appealedCount\":")
-	jsonKey_ModerationDefs_RecordsStats_escalatedCount = []byte("\"escalatedCount\":")
-	jsonKey_ModerationDefs_RecordsStats_pendingCount   = []byte("\"pendingCount\":")
-	jsonKey_ModerationDefs_RecordsStats_processedCount = []byte("\"processedCount\":")
-	jsonKey_ModerationDefs_RecordsStats_reportedCount  = []byte("\"reportedCount\":")
-	jsonKey_ModerationDefs_RecordsStats_subjectCount   = []byte("\"subjectCount\":")
-	jsonKey_ModerationDefs_RecordsStats_takendownCount = []byte("\"takendownCount\":")
-	jsonKey_ModerationDefs_RecordsStats_totalReports   = []byte("\"totalReports\":")
-)
-
-func (s *ModerationDefs_RecordsStats) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
-}
-
-func (s *ModerationDefs_RecordsStats) AppendJSON(buf []byte) ([]byte, error) {
-	buf = append(buf, '{')
-	first := true
-	if s.LexiconTypeID != "" {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_RecordsStats_dollar_type...)
-		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
-		first = false
-	}
-	if s.AppealedCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_RecordsStats_appealedCount...)
-		buf = cbor.AppendJSONInt(buf, s.AppealedCount.Val())
-		first = false
-	}
-	if s.EscalatedCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_RecordsStats_escalatedCount...)
-		buf = cbor.AppendJSONInt(buf, s.EscalatedCount.Val())
-		first = false
-	}
-	if s.PendingCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_RecordsStats_pendingCount...)
-		buf = cbor.AppendJSONInt(buf, s.PendingCount.Val())
-		first = false
-	}
-	if s.ProcessedCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_RecordsStats_processedCount...)
-		buf = cbor.AppendJSONInt(buf, s.ProcessedCount.Val())
-		first = false
-	}
-	if s.ReportedCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_RecordsStats_reportedCount...)
-		buf = cbor.AppendJSONInt(buf, s.ReportedCount.Val())
-		first = false
-	}
-	if s.SubjectCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_RecordsStats_subjectCount...)
-		buf = cbor.AppendJSONInt(buf, s.SubjectCount.Val())
-		first = false
-	}
-	if s.TakendownCount.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_RecordsStats_takendownCount...)
-		buf = cbor.AppendJSONInt(buf, s.TakendownCount.Val())
-		first = false
-	}
-	if s.TotalReports.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_RecordsStats_totalReports...)
-		buf = cbor.AppendJSONInt(buf, s.TotalReports.Val())
-		first = false
-	}
-	for _, ef := range s.extra {
-		if ef.Encoding != extraEncodingJSON {
-			continue
-		}
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = cbor.AppendJSONString(buf, ef.Key)
-		buf = append(buf, ':')
-		buf = append(buf, ef.Value...)
-		first = false
-	}
-	buf = append(buf, '}')
-	return buf, nil
-}
-
-func (s *ModerationDefs_RecordsStats) UnmarshalJSON(data []byte) error {
-	_, err := s.UnmarshalJSONAt(data, 0)
-	return err
-}
-
-func (s *ModerationDefs_RecordsStats) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	s.extra = clearExtra(s.extra, extraEncodingJSON)
-	var err error
-	pos, err = cbor.ReadJSONObjectStart(data, pos)
-	if err != nil {
-		return 0, err
-	}
-	for {
-		var done bool
-		pos, done = cbor.ReadJSONObjectEnd(data, pos)
-		if done {
-			return pos, nil
-		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
-		if err != nil {
-			return 0, err
-		}
-		switch key {
-		case "$type":
-			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
-			if err != nil {
-				return 0, err
-			}
-		case "appealedCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.AppealedCount = gt.Some(v)
-			}
-		case "escalatedCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.EscalatedCount = gt.Some(v)
-			}
-		case "pendingCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.PendingCount = gt.Some(v)
-			}
-		case "processedCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.ProcessedCount = gt.Some(v)
-			}
-		case "reportedCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.ReportedCount = gt.Some(v)
-			}
-		case "subjectCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.SubjectCount = gt.Some(v)
-			}
-		case "takendownCount":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.TakendownCount = gt.Some(v)
-			}
-		case "totalReports":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v int64
-				v, pos, err = cbor.ReadJSONInt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.TotalReports = gt.Some(v)
-			}
-		default:
-			valueStart := pos
-			pos, err = cbor.SkipJSONValue(data, pos)
-			if err != nil {
-				return 0, err
-			}
-			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
-		}
-		pos = cbor.SkipJSONComma(data, pos)
-	}
-}
-
 // ModerationDefs_RepoView is a "repoView" in the tools.ozone.moderation.defs schema.
 type ModerationDefs_RepoView struct {
 	LexiconTypeID    string                                      `json:"$type,omitempty"`
@@ -20264,7 +19521,6 @@ const (
 // ModerationDefs_SubjectStatusView is a "subjectStatusView" in the tools.ozone.moderation.defs schema.
 type ModerationDefs_SubjectStatusView struct {
 	LexiconTypeID         string                                              `json:"$type,omitempty"`
-	AccountStats          gt.Option[ModerationDefs_AccountStats]              `json:"accountStats,omitzero"`          // Statistics related to the account subject
 	AccountStrike         gt.Option[ModerationDefs_AccountStrike]             `json:"accountStrike,omitzero"`         // Strike information for the account (account-level only)
 	AgeAssuranceState     gt.Option[string]                                   `json:"ageAssuranceState,omitzero"`     // Current age assurance state of the subject.
 	AgeAssuranceUpdatedBy gt.Option[string]                                   `json:"ageAssuranceUpdatedBy,omitzero"` // Whether or not the last successful update to age assurance was made by the user or admin.
@@ -20280,7 +19536,6 @@ type ModerationDefs_SubjectStatusView struct {
 	MuteReportingUntil    gt.Option[string]                                   `json:"muteReportingUntil,omitzero"`
 	MuteUntil             gt.Option[string]                                   `json:"muteUntil,omitzero"`
 	PriorityScore         gt.Option[int64]                                    `json:"priorityScore,omitzero"` // Numeric value representing the level of priority. Higher score means higher priority.
-	RecordsStats          gt.Option[ModerationDefs_RecordsStats]              `json:"recordsStats,omitzero"`  // Statistics related to the record subjects authored by the subject's account
 	ReviewState           ModerationDefs_SubjectReviewState                   `json:"reviewState"`
 	Subject               ModerationDefs_SubjectStatusView_Subject            `json:"subject"`
 	SubjectBlobCids       []string                                            `json:"subjectBlobCids,omitempty"`
@@ -20620,8 +19875,6 @@ var (
 	cborKey_ModerationDefs_SubjectStatusView_takendown             = cbor.AppendTextKey(nil, "takendown")
 	cborKey_ModerationDefs_SubjectStatusView_updatedAt             = cbor.AppendTextKey(nil, "updatedAt")
 	cborKey_ModerationDefs_SubjectStatusView_reviewState           = cbor.AppendTextKey(nil, "reviewState")
-	cborKey_ModerationDefs_SubjectStatusView_accountStats          = cbor.AppendTextKey(nil, "accountStats")
-	cborKey_ModerationDefs_SubjectStatusView_recordsStats          = cbor.AppendTextKey(nil, "recordsStats")
 	cborKey_ModerationDefs_SubjectStatusView_suspendUntil          = cbor.AppendTextKey(nil, "suspendUntil")
 	cborKey_ModerationDefs_SubjectStatusView_accountStrike         = cbor.AppendTextKey(nil, "accountStrike")
 	cborKey_ModerationDefs_SubjectStatusView_priorityScore         = cbor.AppendTextKey(nil, "priorityScore")
@@ -20661,12 +19914,6 @@ func (s *ModerationDefs_SubjectStatusView) AppendCBOR(buf []byte) ([]byte, error
 		n++
 	}
 	if s.Takendown.HasVal() {
-		n++
-	}
-	if s.AccountStats.HasVal() {
-		n++
-	}
-	if s.RecordsStats.HasVal() {
 		n++
 	}
 	if s.SuspendUntil.HasVal() {
@@ -20776,34 +20023,6 @@ func (s *ModerationDefs_SubjectStatusView) AppendCBOR(buf []byte) ([]byte, error
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "reviewState", buf)
 		buf = append(buf, cborKey_ModerationDefs_SubjectStatusView_reviewState...)
 		buf = cbor.AppendText(buf, s.ReviewState)
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "accountStats", buf)
-		if s.AccountStats.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_SubjectStatusView_accountStats...)
-			{
-				v := s.AccountStats.Val()
-				{
-					var err error
-					buf, err = v.AppendCBOR(buf)
-					if err != nil {
-						return nil, err
-					}
-				}
-			}
-		}
-		ei, buf = appendCBORExtrasBefore(s.extra, ei, "recordsStats", buf)
-		if s.RecordsStats.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_SubjectStatusView_recordsStats...)
-			{
-				v := s.RecordsStats.Val()
-				{
-					var err error
-					buf, err = v.AppendCBOR(buf)
-					if err != nil {
-						return nil, err
-					}
-				}
-			}
-		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "suspendUntil", buf)
 		if s.SuspendUntil.HasVal() {
 			buf = append(buf, cborKey_ModerationDefs_SubjectStatusView_suspendUntil...)
@@ -20934,32 +20153,6 @@ func (s *ModerationDefs_SubjectStatusView) AppendCBOR(buf []byte) ([]byte, error
 		buf = cbor.AppendText(buf, s.UpdatedAt)
 		buf = append(buf, cborKey_ModerationDefs_SubjectStatusView_reviewState...)
 		buf = cbor.AppendText(buf, s.ReviewState)
-		if s.AccountStats.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_SubjectStatusView_accountStats...)
-			{
-				v := s.AccountStats.Val()
-				{
-					var err error
-					buf, err = v.AppendCBOR(buf)
-					if err != nil {
-						return nil, err
-					}
-				}
-			}
-		}
-		if s.RecordsStats.HasVal() {
-			buf = append(buf, cborKey_ModerationDefs_SubjectStatusView_recordsStats...)
-			{
-				v := s.RecordsStats.Val()
-				{
-					var err error
-					buf, err = v.AppendCBOR(buf)
-					if err != nil {
-						return nil, err
-					}
-				}
-			}
-		}
 		if s.SuspendUntil.HasVal() {
 			buf = append(buf, cborKey_ModerationDefs_SubjectStatusView_suspendUntil...)
 			buf = cbor.AppendText(buf, s.SuspendUntil.Val())
@@ -21221,29 +20414,7 @@ func (s *ModerationDefs_SubjectStatusView) UnmarshalCBORAt(data []byte, pos int)
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
 		case 12:
-			if string(data[keyStart:keyEnd]) == "accountStats" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v ModerationDefs_AccountStats
-					pos, err = v.UnmarshalCBORAt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.AccountStats = gt.Some(v)
-				}
-			} else if string(data[keyStart:keyEnd]) == "recordsStats" {
-				if cbor.IsNull(data, pos) {
-					pos++
-				} else {
-					var v ModerationDefs_RecordsStats
-					pos, err = v.UnmarshalCBORAt(data, pos)
-					if err != nil {
-						return 0, err
-					}
-					s.RecordsStats = gt.Some(v)
-				}
-			} else if string(data[keyStart:keyEnd]) == "suspendUntil" {
+			if string(data[keyStart:keyEnd]) == "suspendUntil" {
 				if cbor.IsNull(data, pos) {
 					pos++
 				} else {
@@ -21459,7 +20630,6 @@ func (s *ModerationDefs_SubjectStatusView) UnmarshalCBORAt(data []byte, pos int)
 // Precomputed JSON key tokens for ModerationDefs_SubjectStatusView.
 var (
 	jsonKey_ModerationDefs_SubjectStatusView_dollar_type           = []byte("\"$type\":")
-	jsonKey_ModerationDefs_SubjectStatusView_accountStats          = []byte("\"accountStats\":")
 	jsonKey_ModerationDefs_SubjectStatusView_accountStrike         = []byte("\"accountStrike\":")
 	jsonKey_ModerationDefs_SubjectStatusView_ageAssuranceState     = []byte("\"ageAssuranceState\":")
 	jsonKey_ModerationDefs_SubjectStatusView_ageAssuranceUpdatedBy = []byte("\"ageAssuranceUpdatedBy\":")
@@ -21475,7 +20645,6 @@ var (
 	jsonKey_ModerationDefs_SubjectStatusView_muteReportingUntil    = []byte("\"muteReportingUntil\":")
 	jsonKey_ModerationDefs_SubjectStatusView_muteUntil             = []byte("\"muteUntil\":")
 	jsonKey_ModerationDefs_SubjectStatusView_priorityScore         = []byte("\"priorityScore\":")
-	jsonKey_ModerationDefs_SubjectStatusView_recordsStats          = []byte("\"recordsStats\":")
 	jsonKey_ModerationDefs_SubjectStatusView_reviewState           = []byte("\"reviewState\":")
 	jsonKey_ModerationDefs_SubjectStatusView_subject               = []byte("\"subject\":")
 	jsonKey_ModerationDefs_SubjectStatusView_subjectBlobCids       = []byte("\"subjectBlobCids\":")
@@ -21499,23 +20668,6 @@ func (s *ModerationDefs_SubjectStatusView) AppendJSON(buf []byte) ([]byte, error
 		}
 		buf = append(buf, jsonKey_ModerationDefs_SubjectStatusView_dollar_type...)
 		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
-		first = false
-	}
-	if s.AccountStats.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_SubjectStatusView_accountStats...)
-		{
-			v := s.AccountStats.Val()
-			{
-				var err error
-				buf, err = v.AppendJSON(buf)
-				if err != nil {
-					return nil, err
-				}
-			}
-		}
 		first = false
 	}
 	if s.AccountStrike.HasVal() {
@@ -21652,23 +20804,6 @@ func (s *ModerationDefs_SubjectStatusView) AppendJSON(buf []byte) ([]byte, error
 		buf = cbor.AppendJSONInt(buf, s.PriorityScore.Val())
 		first = false
 	}
-	if s.RecordsStats.HasVal() {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, jsonKey_ModerationDefs_SubjectStatusView_recordsStats...)
-		{
-			v := s.RecordsStats.Val()
-			{
-				var err error
-				buf, err = v.AppendJSON(buf)
-				if err != nil {
-					return nil, err
-				}
-			}
-		}
-		first = false
-	}
 	if !first {
 		buf = append(buf, ',')
 	}
@@ -21791,20 +20926,6 @@ func (s *ModerationDefs_SubjectStatusView) UnmarshalJSONAt(data []byte, pos int)
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
 				return 0, err
-			}
-		case "accountStats":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v ModerationDefs_AccountStats
-				pos, err = v.UnmarshalJSONAt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.AccountStats = gt.Some(v)
 			}
 		case "accountStrike":
 			if cbor.IsJSONNull(data, pos) {
@@ -21997,20 +21118,6 @@ func (s *ModerationDefs_SubjectStatusView) UnmarshalJSONAt(data []byte, pos int)
 					return 0, err
 				}
 				s.PriorityScore = gt.Some(v)
-			}
-		case "recordsStats":
-			if cbor.IsJSONNull(data, pos) {
-				pos, err = cbor.SkipJSONNull(data, pos)
-				if err != nil {
-					return 0, err
-				}
-			} else {
-				var v ModerationDefs_RecordsStats
-				pos, err = v.UnmarshalJSONAt(data, pos)
-				if err != nil {
-					return 0, err
-				}
-				s.RecordsStats = gt.Some(v)
 			}
 		case "reviewState":
 			s.ReviewState, pos, err = cbor.ReadJSONString(data, pos)

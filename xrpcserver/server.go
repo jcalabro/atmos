@@ -1,6 +1,7 @@
 package xrpcserver
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -11,6 +12,41 @@ import (
 )
 
 const defaultMaxRequestBody = 2 << 20 // 2 MB
+
+type ctxKeyRequestHeaders struct{}
+type ctxKeyResponseHeaders struct{}
+
+// RequestHeaders returns the HTTP request headers for the current XRPC call,
+// or nil if called outside an xrpcserver handler.
+func RequestHeaders(ctx context.Context) http.Header {
+	if h, ok := ctx.Value(ctxKeyRequestHeaders{}).(http.Header); ok {
+		return h
+	}
+	return nil
+}
+
+// ResponseHeaders returns the HTTP response headers for the current XRPC call,
+// allowing typed Query/Procedure handlers to set response headers (such as
+// Atproto-Space-Commit, Signature-Input, Signature, and Vary).
+func ResponseHeaders(ctx context.Context) http.Header {
+	if h, ok := ctx.Value(ctxKeyResponseHeaders{}).(http.Header); ok {
+		return h
+	}
+	return nil
+}
+
+// RouteOption configures per-route settings on HandleProcedure.
+type RouteOption func(*entry)
+
+// WithMaxRequestBodyBytes overrides the server's MaxRequestBody for a specific
+// procedure (e.g. for large STAR archive uploads on importRepo / importSpaceMeta).
+func WithMaxRequestBodyBytes(n int64) RouteOption {
+	return func(e *entry) {
+		if n > 0 {
+			e.maxBody = n
+		}
+	}
+}
 
 // Server is an XRPC HTTP server that routes /xrpc/{nsid} requests to handlers.
 // It implements http.Handler and composes with any standard middleware.
@@ -30,6 +66,7 @@ type entry struct {
 	method  string // "GET" or "POST"
 	handler Handler
 	sub     *subscriptionEntry // non-nil for subscription endpoints
+	maxBody int64              // per-route override when > 0
 }
 
 // HandleQuery registers a handler for a query (GET) endpoint.
@@ -38,15 +75,21 @@ func (s *Server) HandleQuery(nsid string, h Handler) {
 }
 
 // HandleProcedure registers a handler for a procedure (POST) endpoint.
-func (s *Server) HandleProcedure(nsid string, h Handler) {
-	s.register(nsid, "POST", h)
+func (s *Server) HandleProcedure(nsid string, h Handler, opts ...RouteOption) {
+	s.register(nsid, "POST", h, opts...)
 }
 
-func (s *Server) register(nsid, method string, h Handler) {
+func (s *Server) register(nsid, method string, h Handler, opts ...RouteOption) {
 	if s.handlers == nil {
 		s.handlers = make(map[string]entry)
 	}
-	s.handlers[nsid] = entry{method: method, handler: h}
+	e := entry{method: method, handler: h}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&e)
+		}
+	}
+	s.handlers[nsid] = e
 }
 
 func (s *Server) maxBody() int64 {
@@ -78,7 +121,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if e.method == "POST" {
-		r.Body = http.MaxBytesReader(w, r.Body, s.maxBody())
+		limit := s.maxBody()
+		if e.maxBody > 0 {
+			limit = e.maxBody
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 	}
 
 	req := &Request{
@@ -92,18 +139,46 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := e.handler.ServeXRPC(r.Context(), w, req); err != nil {
-		writeError(w, err)
+	rec := &statusRecorder{ResponseWriter: w}
+	ctx := context.WithValue(r.Context(), ctxKeyRequestHeaders{}, r.Header)
+	ctx = context.WithValue(ctx, ctxKeyResponseHeaders{}, rec.Header())
+
+	if err := e.handler.ServeXRPC(ctx, rec, req); err != nil {
+		writeError(rec, err)
 	}
 }
 
-// headerWritten checks if response headers have already been sent by
-// inspecting the Content-Type or status. This is a best-effort check:
-// once WriteHeader or Write has been called, we cannot send an error envelope.
+type statusRecorder struct {
+	http.ResponseWriter
+	wroteHeader bool
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.wroteHeader = true
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *statusRecorder) Write(p []byte) (int, error) {
+	r.wroteHeader = true
+	return r.ResponseWriter.Write(p)
+}
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
+func (r *statusRecorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// headerWritten reports whether WriteHeader or Write has already been called.
 func headerWritten(w http.ResponseWriter) bool {
-	// ResponseWriter does not expose "headers sent" directly, but if
-	// Content-Type was set by a raw handler, that's a strong signal.
-	return w.Header().Get("Content-Type") != ""
+	if rec, ok := w.(*statusRecorder); ok {
+		return rec.wroteHeader
+	}
+	return false
 }
 
 func writeError(w http.ResponseWriter, err error) {

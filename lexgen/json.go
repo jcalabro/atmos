@@ -333,9 +333,19 @@ func (g *fileGen) genJSONDecodeField(buf *strings.Builder, f fieldInfo, indent s
 			fmt.Fprintf(buf, "%sif err != nil { return 0, err }\n", indent)
 		}
 	case "bytes":
-		// Read the spec sentinel object {"$bytes":"<base64>"}.
-		fmt.Fprintf(buf, "%ss.%s, pos, err = cbor.ReadJSONBytesObject(data, pos)\n", indent, f.goField)
-		fmt.Fprintf(buf, "%sif err != nil { return 0, err }\n", indent)
+		// Read the spec sentinel object {"$bytes":"<base64>"}, allowing null for optional/nullable fields.
+		if !f.required || f.nullable {
+			fmt.Fprintf(buf, "%sif cbor.IsJSONNull(data, pos) {\n", indent)
+			fmt.Fprintf(buf, "%s\tpos, err = cbor.SkipJSONNull(data, pos)\n", indent)
+			fmt.Fprintf(buf, "%s\tif err != nil { return 0, err }\n", indent)
+			fmt.Fprintf(buf, "%s} else {\n", indent)
+			fmt.Fprintf(buf, "%s\ts.%s, pos, err = cbor.ReadJSONBytesObject(data, pos)\n", indent, f.goField)
+			fmt.Fprintf(buf, "%s\tif err != nil { return 0, err }\n", indent)
+			fmt.Fprintf(buf, "%s}\n", indent)
+		} else {
+			fmt.Fprintf(buf, "%ss.%s, pos, err = cbor.ReadJSONBytesObject(data, pos)\n", indent, f.goField)
+			fmt.Fprintf(buf, "%sif err != nil { return 0, err }\n", indent)
+		}
 	case "cid-link", "blob", "object", "ref", "union":
 		if elemType := g.refToArrayElemType(f); elemType != "" {
 			fmt.Fprintf(buf, "%s{\n", indent)

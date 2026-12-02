@@ -4,6 +4,7 @@ package ozone
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/jcalabro/atmos/cbor"
 	"github.com/jcalabro/atmos/xrpc"
 	"github.com/jcalabro/gt"
@@ -297,11 +298,16 @@ type ReportCloseReports_Output struct {
 
 // Precomputed JSON key tokens for ReportCloseReports_Input.
 var (
-	jsonKey_ReportCloseReports_Input_dollar_type  = []byte("\"$type\":")
-	jsonKey_ReportCloseReports_Input_internalNote = []byte("\"internalNote\":")
-	jsonKey_ReportCloseReports_Input_isAutomated  = []byte("\"isAutomated\":")
-	jsonKey_ReportCloseReports_Input_reportTypes  = []byte("\"reportTypes\":")
-	jsonKey_ReportCloseReports_Input_subject      = []byte("\"subject\":")
+	jsonKey_ReportCloseReports_Input_dollar_type         = []byte("\"$type\":")
+	jsonKey_ReportCloseReports_Input_actionEventId       = []byte("\"actionEventId\":")
+	jsonKey_ReportCloseReports_Input_excludedReportTypes = []byte("\"excludedReportTypes\":")
+	jsonKey_ReportCloseReports_Input_includeAllOwned     = []byte("\"includeAllOwned\":")
+	jsonKey_ReportCloseReports_Input_internalNote        = []byte("\"internalNote\":")
+	jsonKey_ReportCloseReports_Input_isAutomated         = []byte("\"isAutomated\":")
+	jsonKey_ReportCloseReports_Input_meta                = []byte("\"meta\":")
+	jsonKey_ReportCloseReports_Input_reportId            = []byte("\"reportId\":")
+	jsonKey_ReportCloseReports_Input_reportTypes         = []byte("\"reportTypes\":")
+	jsonKey_ReportCloseReports_Input_subject             = []byte("\"subject\":")
 )
 
 func (s *ReportCloseReports_Input) MarshalJSON() ([]byte, error) {
@@ -319,6 +325,37 @@ func (s *ReportCloseReports_Input) AppendJSON(buf []byte) ([]byte, error) {
 		buf = cbor.AppendJSONString(buf, s.LexiconTypeID)
 		first = false
 	}
+	if s.ActionEventId.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportCloseReports_Input_actionEventId...)
+		buf = cbor.AppendJSONInt(buf, s.ActionEventId.Val())
+		first = false
+	}
+	if len(s.ExcludedReportTypes) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportCloseReports_Input_excludedReportTypes...)
+		buf = append(buf, '[')
+		for i, item := range s.ExcludedReportTypes {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			buf = cbor.AppendJSONString(buf, item)
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if s.IncludeAllOwned.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportCloseReports_Input_includeAllOwned...)
+		buf = cbor.AppendJSONBool(buf, s.IncludeAllOwned.Val())
+		first = false
+	}
 	if s.InternalNote.HasVal() {
 		if !first {
 			buf = append(buf, ',')
@@ -333,6 +370,22 @@ func (s *ReportCloseReports_Input) AppendJSON(buf []byte) ([]byte, error) {
 		}
 		buf = append(buf, jsonKey_ReportCloseReports_Input_isAutomated...)
 		buf = cbor.AppendJSONBool(buf, s.IsAutomated.Val())
+		first = false
+	}
+	if s.Meta != nil {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportCloseReports_Input_meta...)
+		buf = append(buf, s.Meta...)
+		first = false
+	}
+	if s.ReportId.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ReportCloseReports_Input_reportId...)
+		buf = cbor.AppendJSONInt(buf, s.ReportId.Val())
 		first = false
 	}
 	if len(s.ReportTypes) > 0 {
@@ -401,6 +454,61 @@ func (s *ReportCloseReports_Input) UnmarshalJSONAt(data []byte, pos int) (int, e
 			if err != nil {
 				return 0, err
 			}
+		case "actionEventId":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ActionEventId = gt.Some(v)
+			}
+		case "excludedReportTypes":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ExcludedReportTypes = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem string
+					elem, pos, err = cbor.ReadJSONString(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ExcludedReportTypes = append(s.ExcludedReportTypes, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "includeAllOwned":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v bool
+				v, pos, err = cbor.ReadJSONBool(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.IncludeAllOwned = gt.Some(v)
+			}
 		case "internalNote":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -428,6 +536,29 @@ func (s *ReportCloseReports_Input) UnmarshalJSONAt(data []byte, pos int) (int, e
 					return 0, err
 				}
 				s.IsAutomated = gt.Some(v)
+			}
+		case "meta":
+			{
+				start := pos
+				pos, err = cbor.SkipJSONValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Meta = json.RawMessage(data[start:pos])
+			}
+		case "reportId":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v int64
+				v, pos, err = cbor.ReadJSONInt(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.ReportId = gt.Some(v)
 			}
 		case "reportTypes":
 			if !cbor.IsJSONNull(data, pos) {
@@ -475,11 +606,16 @@ func (s *ReportCloseReports_Input) UnmarshalJSONAt(data []byte, pos int) (int, e
 
 // Precomputed CBOR key tokens for ReportCloseReports_Input.
 var (
-	cborKey_ReportCloseReports_Input_dollar_type  = cbor.AppendTextKey(nil, "$type")
-	cborKey_ReportCloseReports_Input_subject      = cbor.AppendTextKey(nil, "subject")
-	cborKey_ReportCloseReports_Input_isAutomated  = cbor.AppendTextKey(nil, "isAutomated")
-	cborKey_ReportCloseReports_Input_reportTypes  = cbor.AppendTextKey(nil, "reportTypes")
-	cborKey_ReportCloseReports_Input_internalNote = cbor.AppendTextKey(nil, "internalNote")
+	cborKey_ReportCloseReports_Input_meta                = cbor.AppendTextKey(nil, "meta")
+	cborKey_ReportCloseReports_Input_dollar_type         = cbor.AppendTextKey(nil, "$type")
+	cborKey_ReportCloseReports_Input_subject             = cbor.AppendTextKey(nil, "subject")
+	cborKey_ReportCloseReports_Input_reportId            = cbor.AppendTextKey(nil, "reportId")
+	cborKey_ReportCloseReports_Input_isAutomated         = cbor.AppendTextKey(nil, "isAutomated")
+	cborKey_ReportCloseReports_Input_reportTypes         = cbor.AppendTextKey(nil, "reportTypes")
+	cborKey_ReportCloseReports_Input_internalNote        = cbor.AppendTextKey(nil, "internalNote")
+	cborKey_ReportCloseReports_Input_actionEventId       = cbor.AppendTextKey(nil, "actionEventId")
+	cborKey_ReportCloseReports_Input_includeAllOwned     = cbor.AppendTextKey(nil, "includeAllOwned")
+	cborKey_ReportCloseReports_Input_excludedReportTypes = cbor.AppendTextKey(nil, "excludedReportTypes")
 )
 
 func (s *ReportCloseReports_Input) MarshalCBOR() ([]byte, error) {
@@ -488,7 +624,13 @@ func (s *ReportCloseReports_Input) MarshalCBOR() ([]byte, error) {
 
 func (s *ReportCloseReports_Input) AppendCBOR(buf []byte) ([]byte, error) {
 	n := 1 + countExtra(s.extra, extraEncodingCBOR)
+	if s.Meta != nil {
+		n++
+	}
 	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.ReportId.HasVal() {
 		n++
 	}
 	if s.IsAutomated.HasVal() {
@@ -500,9 +642,23 @@ func (s *ReportCloseReports_Input) AppendCBOR(buf []byte) ([]byte, error) {
 	if s.InternalNote.HasVal() {
 		n++
 	}
+	if s.ActionEventId.HasVal() {
+		n++
+	}
+	if s.IncludeAllOwned.HasVal() {
+		n++
+	}
+	if len(s.ExcludedReportTypes) > 0 {
+		n++
+	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
 	if len(s.extra) > 0 {
 		ei := 0
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "meta", buf)
+		if s.Meta != nil {
+			buf = append(buf, cborKey_ReportCloseReports_Input_meta...)
+			buf = cbor.AppendNull(buf)
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "$type", buf)
 		if s.LexiconTypeID != "" {
 			buf = append(buf, cborKey_ReportCloseReports_Input_dollar_type...)
@@ -511,6 +667,11 @@ func (s *ReportCloseReports_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "subject", buf)
 		buf = append(buf, cborKey_ReportCloseReports_Input_subject...)
 		buf = cbor.AppendText(buf, s.Subject)
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "reportId", buf)
+		if s.ReportId.HasVal() {
+			buf = append(buf, cborKey_ReportCloseReports_Input_reportId...)
+			buf = cbor.AppendInt(buf, s.ReportId.Val())
+		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "isAutomated", buf)
 		if s.IsAutomated.HasVal() {
 			buf = append(buf, cborKey_ReportCloseReports_Input_isAutomated...)
@@ -529,14 +690,40 @@ func (s *ReportCloseReports_Input) AppendCBOR(buf []byte) ([]byte, error) {
 			buf = append(buf, cborKey_ReportCloseReports_Input_internalNote...)
 			buf = cbor.AppendText(buf, s.InternalNote.Val())
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "actionEventId", buf)
+		if s.ActionEventId.HasVal() {
+			buf = append(buf, cborKey_ReportCloseReports_Input_actionEventId...)
+			buf = cbor.AppendInt(buf, s.ActionEventId.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "includeAllOwned", buf)
+		if s.IncludeAllOwned.HasVal() {
+			buf = append(buf, cborKey_ReportCloseReports_Input_includeAllOwned...)
+			buf = cbor.AppendBool(buf, s.IncludeAllOwned.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "excludedReportTypes", buf)
+		if len(s.ExcludedReportTypes) > 0 {
+			buf = append(buf, cborKey_ReportCloseReports_Input_excludedReportTypes...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.ExcludedReportTypes)))
+			for _, item := range s.ExcludedReportTypes {
+				buf = cbor.AppendText(buf, item)
+			}
+		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
+		if s.Meta != nil {
+			buf = append(buf, cborKey_ReportCloseReports_Input_meta...)
+			buf = cbor.AppendNull(buf)
+		}
 		if s.LexiconTypeID != "" {
 			buf = append(buf, cborKey_ReportCloseReports_Input_dollar_type...)
 			buf = cbor.AppendText(buf, s.LexiconTypeID)
 		}
 		buf = append(buf, cborKey_ReportCloseReports_Input_subject...)
 		buf = cbor.AppendText(buf, s.Subject)
+		if s.ReportId.HasVal() {
+			buf = append(buf, cborKey_ReportCloseReports_Input_reportId...)
+			buf = cbor.AppendInt(buf, s.ReportId.Val())
+		}
 		if s.IsAutomated.HasVal() {
 			buf = append(buf, cborKey_ReportCloseReports_Input_isAutomated...)
 			buf = cbor.AppendBool(buf, s.IsAutomated.Val())
@@ -551,6 +738,21 @@ func (s *ReportCloseReports_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.InternalNote.HasVal() {
 			buf = append(buf, cborKey_ReportCloseReports_Input_internalNote...)
 			buf = cbor.AppendText(buf, s.InternalNote.Val())
+		}
+		if s.ActionEventId.HasVal() {
+			buf = append(buf, cborKey_ReportCloseReports_Input_actionEventId...)
+			buf = cbor.AppendInt(buf, s.ActionEventId.Val())
+		}
+		if s.IncludeAllOwned.HasVal() {
+			buf = append(buf, cborKey_ReportCloseReports_Input_includeAllOwned...)
+			buf = cbor.AppendBool(buf, s.IncludeAllOwned.Val())
+		}
+		if len(s.ExcludedReportTypes) > 0 {
+			buf = append(buf, cborKey_ReportCloseReports_Input_excludedReportTypes...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.ExcludedReportTypes)))
+			for _, item := range s.ExcludedReportTypes {
+				buf = cbor.AppendText(buf, item)
+			}
 		}
 	}
 	return buf, nil
@@ -586,6 +788,20 @@ func (s *ReportCloseReports_Input) UnmarshalCBORAt(data []byte, pos int) (int, e
 		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
+		case 4:
+			if string(data[keyStart:keyEnd]) == "meta" {
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 5:
 			if string(data[keyStart:keyEnd]) == "$type" {
 				s.LexiconTypeID, pos, err = cbor.ReadText(data, pos)
@@ -605,6 +821,26 @@ func (s *ReportCloseReports_Input) UnmarshalCBORAt(data []byte, pos int) (int, e
 				s.Subject, pos, err = cbor.ReadText(data, pos)
 				if err != nil {
 					return 0, err
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 8:
+			if string(data[keyStart:keyEnd]) == "reportId" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ReportId = gt.Some(v)
 				}
 			} else {
 				valueStart := pos
@@ -672,6 +908,73 @@ func (s *ReportCloseReports_Input) UnmarshalCBORAt(data []byte, pos int) (int, e
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 13:
+			if string(data[keyStart:keyEnd]) == "actionEventId" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v int64
+					v, pos, err = cbor.ReadInt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.ActionEventId = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 15:
+			if string(data[keyStart:keyEnd]) == "includeAllOwned" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v bool
+					v, pos, err = cbor.ReadBool(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.IncludeAllOwned = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 19:
+			if string(data[keyStart:keyEnd]) == "excludedReportTypes" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.ExcludedReportTypes = make([]string, arrLen)
+					for idx := range arrLen {
+						s.ExcludedReportTypes[idx], pos, err = cbor.ReadText(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipValue(data, pos)
@@ -685,11 +988,16 @@ func (s *ReportCloseReports_Input) UnmarshalCBORAt(data []byte, pos int) (int, e
 }
 
 type ReportCloseReports_Input struct {
-	LexiconTypeID string            `json:"$type,omitempty"`
-	InternalNote  gt.Option[string] `json:"internalNote,omitzero"` // Optional moderator-only note recorded on each close activity. Not visible to reporters.
-	IsAutomated   gt.Option[bool]   `json:"isAutomated,omitzero"`  // Set true when this action is triggered by an automated process. Defaults to false.
-	ReportTypes   []string          `json:"reportTypes,omitempty"` // If specified, only reports of the given report types (fully qualified reason NSIDs) are closed. W...
-	Subject       string            `json:"subject"`               // Subject DID (account-level reports) or AT-URI (record-level reports) whose reports should be closed.
+	LexiconTypeID       string            `json:"$type,omitempty"`
+	ActionEventId       gt.Option[int64]  `json:"actionEventId,omitzero"`        // Optional existing moderation event that closes reports. It must target the exact subject or its o...
+	ExcludedReportTypes []string          `json:"excludedReportTypes,omitempty"` // Reports of these types (fully qualified reason NSIDs) are excluded from closure and left unchange...
+	IncludeAllOwned     gt.Option[bool]   `json:"includeAllOwned,omitzero"`      // If true, also close reports on all subjects owned by the account, including records, messages, an...
+	InternalNote        gt.Option[string] `json:"internalNote,omitzero"`         // Optional moderator-only note recorded on each close activity. Not visible to reporters.
+	IsAutomated         gt.Option[bool]   `json:"isAutomated,omitzero"`          // Set true when this action is triggered by an automated process. Defaults to false.
+	Meta                json.RawMessage   `json:"meta,omitempty"`                // Optional metadata for the report activities. Lifecycle and resolution fields are controlled by th...
+	ReportId            gt.Option[int64]  `json:"reportId,omitzero"`             // An explicitly targeted report in the requested subject scope. It is included even if assigned, es...
+	ReportTypes         []string          `json:"reportTypes,omitempty"`         // If nonempty, eligible reports of the given report types (fully qualified reason NSIDs) are closed...
+	Subject             string            `json:"subject"`                       // Subject DID (account-level reports) or AT-URI (record-level reports) whose reports should be closed.
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
@@ -697,7 +1005,7 @@ type ReportCloseReports_Input struct {
 
 // ReportCloseReports calls the XRPC procedure "tools.ozone.report.closeReports".
 //
-// Close all reports on a subject matching the given criteria. Reports whose current status does not permit a transition to closed are skipped silently. Intended for automated flows that resolve reports without taking action on the subject.
+// Close eligible reports on a subject matching the given criteria, optionally linking an existing moderation action. Assigned, escalated, and actively assigned reports are excluded unless explicitly targeted by reportId. Reports whose current status does not permit a transition to closed are skipped silently.
 func ReportCloseReports(ctx context.Context, c *xrpc.Client, input *ReportCloseReports_Input) (*ReportCloseReports_Output, error) {
 	var out ReportCloseReports_Output
 	return &out, c.Procedure(ctx, "tools.ozone.report.closeReports", input, &out)

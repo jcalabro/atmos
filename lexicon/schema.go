@@ -47,9 +47,17 @@ type Def struct {
 	Type string `json:"type"` // "record", "query", "procedure", "subscription", "object", "string", "token", etc.
 	Desc string `json:"description,omitempty"`
 
-	// Record
+	// Record / Space
 	Key    string  `json:"key,omitempty"`    // "tid", "nsid", "any", "literal:self"
 	Record *Object `json:"record,omitempty"` // the record's object schema
+
+	// Space & Permission Set
+	Title       string            `json:"title,omitempty"`
+	TitleLang   map[string]string `json:"title:lang,omitempty"`
+	Detail      string            `json:"detail,omitempty"`
+	DetailLang  map[string]string `json:"detail:lang,omitempty"`
+	Collections []string          `json:"collections,omitempty"`
+	Permissions []Permission      `json:"permissions,omitempty"`
 
 	// Query / Procedure
 	Parameters *Params    `json:"parameters,omitempty"`
@@ -170,4 +178,53 @@ type Message struct {
 type ErrorDef struct {
 	Name string `json:"name"`
 	Desc string `json:"description,omitempty"`
+}
+
+// Permission describes a single permission entry within a permission-set schema.
+type Permission struct {
+	Type     string         `json:"type"`
+	Resource string         `json:"resource"`
+	Params   map[string]any `json:"-"`
+}
+
+// UnmarshalJSON decodes a permission object, placing resource-specific fields into Params.
+func (p *Permission) UnmarshalJSON(data []byte) error {
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	p.Type = ""
+	p.Resource = ""
+	p.Params = nil
+	if v, exists := raw["type"]; exists {
+		s, ok := v.(string)
+		if !ok {
+			return &json.UnsupportedValueError{Str: "permission type must be a string"}
+		}
+		p.Type = s
+		delete(raw, "type")
+	}
+	if v, exists := raw["resource"]; exists {
+		s, ok := v.(string)
+		if !ok {
+			return &json.UnsupportedValueError{Str: "permission resource must be a string"}
+		}
+		p.Resource = s
+		delete(raw, "resource")
+	}
+	if len(raw) > 0 {
+		p.Params = raw
+	}
+	return nil
+}
+
+// MarshalJSON encodes a permission object including its resource-specific Params.
+func (p Permission) MarshalJSON() ([]byte, error) {
+	m := make(map[string]any, len(p.Params)+2)
+	for k, v := range p.Params {
+		m[k] = v
+	}
+	m["type"] = p.Type
+	m["resource"] = p.Resource
+	return json.Marshal(m)
 }

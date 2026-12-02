@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -178,7 +179,7 @@ func doTokenRequest(ctx context.Context, endpoint string, params url.Values, aut
 	if tokenResp.Sub == "" {
 		return nil, fmt.Errorf("oauth: token response missing sub")
 	}
-	if !strings.Contains(tokenResp.Scope, "atproto") {
+	if !slices.Contains(strings.Fields(tokenResp.Scope), "atproto") {
 		return nil, ErrMissingScope
 	}
 	if tokenResp.TokenType != "" && !strings.EqualFold(tokenResp.TokenType, "DPoP") {

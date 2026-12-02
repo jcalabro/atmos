@@ -197,14 +197,14 @@ func (g *fileGen) generate() (string, error) {
 	// Collect all defs, sorted by name for determinism.
 	defNames := sortedDefNames(g.schema)
 
-	// Generate constants: tokens and NSID constants for record types.
+	// Generate constants: tokens and NSID constants for record/space/permission-set types.
 	var consts []string
 	for _, name := range defNames {
 		def := g.schema.Defs[name]
 		if def.Type == "token" {
 			consts = append(consts, g.genToken(name, def))
 		}
-		if def.Type == "record" && name == "main" {
+		if (def.Type == "record" || def.Type == "space" || def.Type == "permission-set") && name == "main" {
 			consts = append(consts, g.genNSID(name, def))
 		}
 	}
@@ -281,9 +281,31 @@ func (g *fileGen) genDef(name string, def *lexicon.Def) (string, error) {
 		return g.genArrayDef(name, def)
 	case "ref":
 		return "", nil // refs don't generate types
+	case "space":
+		return g.genSpaceDef(name, def), nil
+	case "permission-set":
+		return "", nil // NSID constant emitted above
 	default:
 		return "", nil
 	}
+}
+
+func (g *fileGen) genSpaceDef(defName string, def *lexicon.Def) string {
+	typeName := g.typeName(defName)
+	var buf strings.Builder
+	fmt.Fprintf(&buf, "// %s_Collections returns the declared record collections for space %q.\n", typeName, g.schema.ID)
+	fmt.Fprintf(&buf, "func %s_Collections() []string {\n", typeName)
+	if len(def.Collections) == 0 {
+		buf.WriteString("\treturn nil\n")
+	} else {
+		buf.WriteString("\treturn []string{\n")
+		for _, c := range def.Collections {
+			fmt.Fprintf(&buf, "\t\t%q,\n", c)
+		}
+		buf.WriteString("\t}\n")
+	}
+	buf.WriteString("}")
+	return buf.String()
 }
 
 // typeName returns the Go type name for a def in this schema.

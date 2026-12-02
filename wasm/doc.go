@@ -47,7 +47,13 @@
 //	atmos.parseATURI(
 //	  'at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/app.bsky.feed.post/abc123',
 //	);
-//	// { authority: 'did:plc:...', collection: 'app.bsky.feed.post', rkey: 'abc123' }
+//	// { authority: 'did:plc:...', collection: 'app.bsky.feed.post', rkey: 'abc123',
+//	//   isSpace: false, isSpaceRef: false, spaceDid: '', spaceType: '', skey: '', authorDid: '' }
+//
+//	atmos.parseSpaceRef(
+//	  'at:space/did:plc:ewvi7nxzyoun6zhxrhs64oiz/org.example.app/default',
+//	);
+//	// { spaceDid: 'did:plc:...', spaceType: 'org.example.app', skey: 'default', normalized: 'at:space/...' }
 //
 //	atmos.parseNSID('app.bsky.feed.post');
 //	// { authority: 'app.bsky.feed', name: 'post' }
@@ -78,6 +84,15 @@
 // public JWK conversion:
 //
 //	const pkce = atmos.oauth.generatePKCE();
+//
+// The space namespace exposes OAuth space scope parsing and incremental LtHash
+// state helpers:
+//
+//	const scope = atmos.space.parseScope('space:org.example.app?action=create');
+//	const h = atmos.space.lthashNew();
+//	atmos.space.lthashAdd(h, 'org.example.post', 'k1', cid);
+//	const digestHex = atmos.space.lthashDigest(h);
+//	atmos.space.lthashFree(h);
 //	const proof = atmos.oauth.createDPoPProof(
 //	  key.privateKey,
 //	  'GET',

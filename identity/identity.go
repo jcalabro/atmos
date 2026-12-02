@@ -5,6 +5,7 @@ package identity
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jcalabro/atmos"
@@ -18,6 +19,10 @@ var (
 	ErrHandleNotFound = errors.New("identity: handle not found")
 	// ErrUnsupportedDIDMethod indicates the DID method is not did:plc or did:web.
 	ErrUnsupportedDIDMethod = errors.New("identity: unsupported DID method")
+	// ErrKEMKeyNotFound indicates the DID document has no #atproto_kem entry.
+	ErrKEMKeyNotFound = errors.New("identity: KEM key not found")
+	// ErrInvalidKEMKey indicates the #atproto_kem key is malformed or not P-256.
+	ErrInvalidKEMKey = errors.New("identity: invalid KEM key")
 )
 
 // Identity is the resolved, verified identity of an ATProto account.
@@ -42,10 +47,52 @@ type ServiceEndpoint struct {
 
 // PDSEndpoint returns the PDS URL for this identity, or empty string if not present.
 func (id *Identity) PDSEndpoint() string {
-	if s, ok := id.Services["atproto_pds"]; ok {
-		return s.URL
+	url, _ := id.ServiceEndpoint("atproto_pds")
+	return url
+}
+
+// ServiceEndpoint returns the raw service URL for the given fragment (e.g.
+// "atproto_pds" or "#atproto_pds") and whether a non-empty endpoint exists.
+// Callers must validate the scheme and apply SSRF protections before connecting.
+func (id *Identity) ServiceEndpoint(fragment string) (string, bool) {
+	fragment = strings.TrimPrefix(fragment, "#")
+	if fragment == "" {
+		return "", false
 	}
-	return ""
+	s, ok := id.Services[fragment]
+	if !ok || s.URL == "" {
+		return "", false
+	}
+	return s.URL, true
+}
+
+// KEMKey parses and returns the P-256 #atproto_kem public key for this identity.
+// Supports both Multikey and legacy EcdsaSecp256r1VerificationKey2019 entries.
+func (id *Identity) KEMKey() (*crypto.P256PublicKey, error) {
+	k, ok := id.Keys["atproto_kem"]
+	if !ok || k.Multibase == "" {
+		return nil, ErrKEMKeyNotFound
+	}
+	switch k.Type {
+	case "EcdsaSecp256r1VerificationKey2019":
+		pub, err := crypto.ParseLegacyP256Multibase(k.Multibase)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidKEMKey, err)
+		}
+		return pub, nil
+	case "", "Multikey":
+		pub, err := crypto.ParsePublicMultibase(k.Multibase)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidKEMKey, err)
+		}
+		p256, ok := pub.(*crypto.P256PublicKey)
+		if !ok {
+			return nil, fmt.Errorf("%w: #atproto_kem must be P-256", ErrInvalidKEMKey)
+		}
+		return p256, nil
+	default:
+		return nil, fmt.Errorf("%w: unsupported key type %q", ErrInvalidKEMKey, k.Type)
+	}
 }
 
 // PublicKey parses and returns the atproto signing key for this identity.
@@ -65,6 +112,9 @@ func (id *Identity) PublicKeyForFragment(fragment string) (crypto.PublicKey, err
 	k, ok := id.Keys[fragment]
 	if !ok {
 		return nil, errors.New("identity: no key for fragment " + fragment)
+	}
+	if k.Type == "EcdsaSecp256r1VerificationKey2019" {
+		return crypto.ParseLegacyP256Multibase(k.Multibase)
 	}
 	return crypto.ParsePublicMultibase(k.Multibase)
 }
@@ -153,10 +203,17 @@ func IdentityFromDocument(doc *DIDDocument) (*Identity, error) {
 		}
 	}
 
-	// Extract keys.
+	// Extract keys, keeping the first valid entry per fragment and verifying
+	// that the method ID and controller belong to this document.
 	for _, vm := range doc.VerificationMethod {
-		fragment := fragmentFromID(vm.ID)
+		if vm.Controller != "" && vm.Controller != doc.ID {
+			continue
+		}
+		fragment := fragmentForDocID(vm.ID, doc.ID)
 		if fragment == "" {
+			continue
+		}
+		if _, exists := id.Keys[fragment]; exists {
 			continue
 		}
 		id.Keys[fragment] = Key{
@@ -165,10 +222,13 @@ func IdentityFromDocument(doc *DIDDocument) (*Identity, error) {
 		}
 	}
 
-	// Extract services.
+	// Extract services, keeping the first valid entry per fragment.
 	for _, svc := range doc.Service {
-		fragment := fragmentFromID(svc.ID)
+		fragment := fragmentForDocID(svc.ID, doc.ID)
 		if fragment == "" {
+			continue
+		}
+		if _, exists := id.Services[fragment]; exists {
 			continue
 		}
 		id.Services[fragment] = ServiceEndpoint{
@@ -180,12 +240,17 @@ func IdentityFromDocument(doc *DIDDocument) (*Identity, error) {
 	return id, nil
 }
 
-// fragmentFromID extracts the fragment from an ID like "did:plc:abc#atproto" → "atproto"
-// or "#atproto" → "atproto".
-func fragmentFromID(id string) string {
-	idx := strings.LastIndex(id, "#")
-	if idx < 0 || idx == len(id)-1 {
-		return ""
+// fragmentForDocID extracts the fragment from an ID belonging to docID:
+// either "#frag" or docID + "#frag". Foreign DID prefixes return "".
+func fragmentForDocID(id, docID string) string {
+	if strings.HasPrefix(id, "#") {
+		if len(id) == 1 {
+			return ""
+		}
+		return id[1:]
 	}
-	return id[idx+1:]
+	if strings.HasPrefix(id, docID) && len(id) > len(docID)+1 && id[len(docID)] == '#' {
+		return id[len(docID)+1:]
+	}
+	return ""
 }

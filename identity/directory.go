@@ -179,6 +179,55 @@ func (d *Directory) LookupDID(ctx context.Context, did atmos.DID) (*Identity, er
 	})
 }
 
+// LookupDIDDoc resolves and caches the DID document without performing
+// bi-directional handle verification. Use this when only keys or service
+// endpoints are needed (such as space sync and credential verification).
+func (d *Directory) LookupDIDDoc(ctx context.Context, did atmos.DID) (*Identity, error) {
+	if d.SkipHandleVerification {
+		return d.LookupDID(ctx, did)
+	}
+	fullKey := "did:" + string(did)
+	docKey := "diddoc:" + string(did)
+
+	if d.Cache != nil {
+		if id, ok := d.Cache.Get(ctx, fullKey); ok {
+			cp := identityCopy(id)
+			cp.Handle = atmos.HandleInvalid
+			return cp, nil
+		}
+		if id, ok := d.Cache.Get(ctx, docKey); ok {
+			return identityCopy(id), nil
+		}
+	}
+
+	return d.coalesce(ctx, docKey, func(ctx context.Context) (*Identity, error) {
+		if d.Cache != nil {
+			if id, ok := d.Cache.Get(ctx, fullKey); ok {
+				cp := identityCopy(id)
+				cp.Handle = atmos.HandleInvalid
+				return cp, nil
+			}
+			if id, ok := d.Cache.Get(ctx, docKey); ok {
+				return identityCopy(id), nil
+			}
+		}
+
+		doc, err := d.Resolver.ResolveDID(ctx, did)
+		if err != nil {
+			return nil, err
+		}
+		id, err := IdentityFromDocument(doc)
+		if err != nil {
+			return nil, err
+		}
+		id.Handle = atmos.HandleInvalid
+		if d.Cache != nil {
+			d.Cache.Set(ctx, docKey, identityCopy(id))
+		}
+		return id, nil
+	})
+}
+
 // Purge removes the cached identity for a DID, forcing the next lookup to
 // re-resolve from the network. This is useful when a signing key rotation is
 // detected (e.g. service auth signature verification fails).
@@ -187,6 +236,7 @@ func (d *Directory) Purge(ctx context.Context, did atmos.DID) {
 		return
 	}
 	d.Cache.Delete(ctx, "did:"+string(did))
+	d.Cache.Delete(ctx, "diddoc:"+string(did))
 }
 
 func (d *Directory) cacheIdentity(ctx context.Context, id *Identity, handle atmos.Handle) {

@@ -510,7 +510,7 @@ type ReportRefreshStats_Input struct {
 
 // ReportRefreshStats calls the XRPC procedure "tools.ozone.report.refreshStats".
 //
-// Recompute report statistics for a date range. Useful for backfilling after failures or data corrections.
+// Recompute report statistics for a date range.
 func ReportRefreshStats(ctx context.Context, c *xrpc.Client, input *ReportRefreshStats_Input) (*ReportRefreshStats_Output, error) {
 	var out ReportRefreshStats_Output
 	return &out, c.Procedure(ctx, "tools.ozone.report.refreshStats", input, &out)

@@ -125,10 +125,14 @@ func (g *fileGen) genProcedure(defName string, def *lexicon.Def) (string, error)
 	}
 	buf.WriteString(comment + "\n")
 
-	// Check for binary input (blob upload, CAR import, etc.).
+	// Check for binary input (blob upload, CAR import, STAR import, etc.).
 	isBlob := def.Input != nil && def.Input.Encoding != "" && def.Input.Schema == nil
+	params := g.collectParams(def.Parameters)
 
 	funcParams := "ctx context.Context, c *xrpc.Client"
+	for _, p := range params {
+		funcParams += ", " + p.name + " " + p.goType
+	}
 	if isBlob {
 		g.imports["io"] = true
 		funcParams += ", contentType string, body io.Reader"
@@ -142,12 +146,58 @@ func (g *fileGen) genProcedure(defName string, def *lexicon.Def) (string, error)
 		fmt.Fprintf(&buf, "func %s(%s) error {\n", typeName, funcParams)
 	}
 
+	paramsArg := "nil"
+	if len(params) > 0 {
+		buf.WriteString("\tparams := map[string]any{}\n")
+		for _, p := range params {
+			if p.required {
+				fmt.Fprintf(&buf, "\tparams[%q] = %s\n", p.jsonName, p.name)
+			} else {
+				buf.WriteString(g.paramZeroCheck(p))
+			}
+		}
+		paramsArg = "params"
+	}
+
 	if isBlob {
 		if hasOutput {
 			fmt.Fprintf(&buf, "\tvar out %s_Output\n", typeName)
-			fmt.Fprintf(&buf, "\treturn &out, c.Do(ctx, \"POST\", %q, contentType, nil, body, &out)\n", g.schema.ID)
+			fmt.Fprintf(&buf, "\treturn &out, c.Do(ctx, \"POST\", %q, contentType, %s, body, &out)\n", g.schema.ID, paramsArg)
 		} else {
-			fmt.Fprintf(&buf, "\treturn c.Do(ctx, \"POST\", %q, contentType, nil, body, nil)\n", g.schema.ID)
+			fmt.Fprintf(&buf, "\treturn c.Do(ctx, \"POST\", %q, contentType, %s, body, nil)\n", g.schema.ID, paramsArg)
+		}
+	} else if len(params) > 0 {
+		if hasInput {
+			g.imports["bytes"] = true
+			g.imports["encoding/json"] = true
+			g.imports["io"] = true
+			buf.WriteString("\tvar body io.Reader\n")
+			buf.WriteString("\tvar contentType string\n")
+			buf.WriteString("\tif input != nil {\n")
+			buf.WriteString("\t\tdata, err := json.Marshal(input)\n")
+			buf.WriteString("\t\tif err != nil {\n")
+			if hasOutput {
+				buf.WriteString("\t\t\treturn nil, err\n")
+			} else {
+				buf.WriteString("\t\t\treturn err\n")
+			}
+			buf.WriteString("\t\t}\n")
+			buf.WriteString("\t\tbody = bytes.NewReader(data)\n")
+			buf.WriteString("\t\tcontentType = \"application/json\"\n")
+			buf.WriteString("\t}\n")
+			if hasOutput {
+				fmt.Fprintf(&buf, "\tvar out %s_Output\n", typeName)
+				fmt.Fprintf(&buf, "\treturn &out, c.Do(ctx, \"POST\", %q, contentType, %s, body, &out)\n", g.schema.ID, paramsArg)
+			} else {
+				fmt.Fprintf(&buf, "\treturn c.Do(ctx, \"POST\", %q, contentType, %s, body, nil)\n", g.schema.ID, paramsArg)
+			}
+		} else {
+			if hasOutput {
+				fmt.Fprintf(&buf, "\tvar out %s_Output\n", typeName)
+				fmt.Fprintf(&buf, "\treturn &out, c.Do(ctx, \"POST\", %q, \"\", %s, nil, &out)\n", g.schema.ID, paramsArg)
+			} else {
+				fmt.Fprintf(&buf, "\treturn c.Do(ctx, \"POST\", %q, \"\", %s, nil, nil)\n", g.schema.ID, paramsArg)
+			}
 		}
 	} else {
 		inArg := "nil"
@@ -220,7 +270,7 @@ func (g *fileGen) genEndpointSchema(typeName string, f *lexicon.Field) ([]string
 		return []string{fmt.Sprintf("// %s is an alias for %s.\ntype %s = %s", typeName, goTyp, typeName, goTyp)}, nil
 	}
 
-	if f.Type != "object" || f.Properties == nil {
+	if f.Type != "object" {
 		return nil, nil
 	}
 

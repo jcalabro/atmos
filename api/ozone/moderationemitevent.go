@@ -1517,23 +1517,160 @@ func ModerationEmitEvent(ctx context.Context, c *xrpc.Client, input *ModerationE
 //
 // Target specific reports when emitting a moderation event
 type ModerationEmitEvent_ReportAction struct {
-	LexiconTypeID string            `json:"$type,omitempty"`
-	All           gt.Option[bool]   `json:"all,omitzero"`    // Target ALL reports on the subject
-	Ids           []int64           `json:"ids,omitempty"`   // Target specific report IDs
-	Note          gt.Option[string] `json:"note,omitzero"`   // Note to send to reporter(s) when actioning their report
-	Types         []string          `json:"types,omitempty"` // Target reports matching these report types on the subject (fully qualified NSIDs)
+	LexiconTypeID string                                      `json:"$type,omitempty"`
+	All           gt.Option[bool]                             `json:"all,omitzero"`           // Target ALL reports on the subject. Excludes assigned and escalated reports.
+	AllOwned      gt.Option[bool]                             `json:"allOwned,omitzero"`      // Target all eligible reports on the account and its owned subjects, including records, messages, a...
+	Ids           []int64                                     `json:"ids,omitempty"`          // Target specific report IDs
+	IsAutomated   gt.Option[bool]                             `json:"isAutomated,omitzero"`   // Set true when the report activities are created by an automated process.
+	Note          gt.Option[string]                           `json:"note,omitzero"`          // Note to send to reporter(s) when actioning their report
+	SubjectTypes  []string                                    `json:"subjectTypes,omitempty"` // Expands report targeting to include owned subjects of these types. Requires event subject to be a...
+	Subjects      []ModerationEmitEvent_ReportAction_Subjects `json:"subjects,omitempty"`     // Expands report targeting to include additional subjects. Requires event subject to be an account....
+	Types         []string                                    `json:"types,omitempty"`        // Target reports matching these report types on the subject (fully qualified NSIDs). Excludes assig...
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
 }
 
+// ModerationEmitEvent_ReportAction_Subjects is a union type.
+type ModerationEmitEvent_ReportAction_Subjects struct {
+	AdminDefs_RepoRef gt.Ref[comatproto.AdminDefs_RepoRef]
+	RepoStrongRef     gt.Ref[comatproto.RepoStrongRef]
+	Unknown           gt.Ref[lextypes.UnknownUnionVariant]
+}
+
+func (u ModerationEmitEvent_ReportAction_Subjects) MarshalJSON() ([]byte, error) {
+	return u.AppendJSON(make([]byte, 0, 256))
+}
+
+func (u ModerationEmitEvent_ReportAction_Subjects) AppendJSON(buf []byte) ([]byte, error) {
+	if u.AdminDefs_RepoRef.HasVal() {
+		v := *u.AdminDefs_RepoRef.Val()
+		v.LexiconTypeID = "com.atproto.admin.defs#repoRef"
+		return v.AppendJSON(buf)
+	}
+	if u.RepoStrongRef.HasVal() {
+		v := *u.RepoStrongRef.Val()
+		v.LexiconTypeID = "com.atproto.repo.strongRef"
+		return v.AppendJSON(buf)
+	}
+	if u.Unknown.HasVal() {
+		return append(buf, u.Unknown.Val().Raw...), nil
+	}
+	return nil, fmt.Errorf("cannot marshal empty union ModerationEmitEvent_ReportAction_Subjects")
+}
+
+func (u *ModerationEmitEvent_ReportAction_Subjects) UnmarshalJSON(data []byte) error {
+	_, err := u.UnmarshalJSONAt(data, 0)
+	return err
+}
+
+func (u *ModerationEmitEvent_ReportAction_Subjects) UnmarshalJSONAt(data []byte, pos int) (int, error) {
+	endPos, err := cbor.SkipJSONValue(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	typ, err := cbor.PeekJSONType(data[pos:endPos])
+	if err != nil {
+		return 0, err
+	}
+	switch typ {
+	case "com.atproto.admin.defs#repoRef":
+		var v comatproto.AdminDefs_RepoRef
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.AdminDefs_RepoRef = gt.SomeRef(v)
+		return endPos, nil
+	case "com.atproto.repo.strongRef":
+		var v comatproto.RepoStrongRef
+		endPos, err = v.UnmarshalJSONAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.RepoStrongRef = gt.SomeRef(v)
+		return endPos, nil
+	default:
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		return endPos, nil
+	}
+}
+
+func (u ModerationEmitEvent_ReportAction_Subjects) MarshalCBOR() ([]byte, error) {
+	return u.AppendCBOR(make([]byte, 0, 256))
+}
+
+func (u ModerationEmitEvent_ReportAction_Subjects) AppendCBOR(buf []byte) ([]byte, error) {
+	if u.AdminDefs_RepoRef.HasVal() {
+		v := *u.AdminDefs_RepoRef.Val()
+		v.LexiconTypeID = "com.atproto.admin.defs#repoRef"
+		return v.AppendCBOR(buf)
+	}
+	if u.RepoStrongRef.HasVal() {
+		v := *u.RepoStrongRef.Val()
+		v.LexiconTypeID = "com.atproto.repo.strongRef"
+		return v.AppendCBOR(buf)
+	}
+	if u.Unknown.HasVal() {
+		return append(buf, u.Unknown.Val().RawCBOR...), nil
+	}
+	return nil, fmt.Errorf("cannot marshal empty union ModerationEmitEvent_ReportAction_Subjects")
+}
+
+func (u *ModerationEmitEvent_ReportAction_Subjects) UnmarshalCBOR(data []byte) error {
+	pos, err := u.UnmarshalCBORAt(data, 0)
+	if err != nil {
+		return err
+	}
+	return cbor.CheckTrailingData(pos, len(data))
+}
+
+func (u *ModerationEmitEvent_ReportAction_Subjects) UnmarshalCBORAt(data []byte, pos int) (int, error) {
+	typ, err := cbor.PeekTypeAt(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	switch typ {
+	case "com.atproto.admin.defs#repoRef":
+		var v comatproto.AdminDefs_RepoRef
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.AdminDefs_RepoRef = gt.SomeRef(v)
+		return pos, nil
+	case "com.atproto.repo.strongRef":
+		var v comatproto.RepoStrongRef
+		pos, err = v.UnmarshalCBORAt(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.RepoStrongRef = gt.SomeRef(v)
+		return pos, nil
+	default:
+		startPos := pos
+		pos, err = cbor.SkipValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		raw := make([]byte, pos-startPos)
+		copy(raw, data[startPos:pos])
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, RawCBOR: raw})
+		return pos, nil
+	}
+}
+
 // Precomputed CBOR key tokens for ModerationEmitEvent_ReportAction.
 var (
-	cborKey_ModerationEmitEvent_ReportAction_all         = cbor.AppendTextKey(nil, "all")
-	cborKey_ModerationEmitEvent_ReportAction_ids         = cbor.AppendTextKey(nil, "ids")
-	cborKey_ModerationEmitEvent_ReportAction_note        = cbor.AppendTextKey(nil, "note")
-	cborKey_ModerationEmitEvent_ReportAction_dollar_type = cbor.AppendTextKey(nil, "$type")
-	cborKey_ModerationEmitEvent_ReportAction_types       = cbor.AppendTextKey(nil, "types")
+	cborKey_ModerationEmitEvent_ReportAction_all          = cbor.AppendTextKey(nil, "all")
+	cborKey_ModerationEmitEvent_ReportAction_ids          = cbor.AppendTextKey(nil, "ids")
+	cborKey_ModerationEmitEvent_ReportAction_note         = cbor.AppendTextKey(nil, "note")
+	cborKey_ModerationEmitEvent_ReportAction_dollar_type  = cbor.AppendTextKey(nil, "$type")
+	cborKey_ModerationEmitEvent_ReportAction_types        = cbor.AppendTextKey(nil, "types")
+	cborKey_ModerationEmitEvent_ReportAction_allOwned     = cbor.AppendTextKey(nil, "allOwned")
+	cborKey_ModerationEmitEvent_ReportAction_subjects     = cbor.AppendTextKey(nil, "subjects")
+	cborKey_ModerationEmitEvent_ReportAction_isAutomated  = cbor.AppendTextKey(nil, "isAutomated")
+	cborKey_ModerationEmitEvent_ReportAction_subjectTypes = cbor.AppendTextKey(nil, "subjectTypes")
 )
 
 func (s *ModerationEmitEvent_ReportAction) MarshalCBOR() ([]byte, error) {
@@ -1555,6 +1692,18 @@ func (s *ModerationEmitEvent_ReportAction) AppendCBOR(buf []byte) ([]byte, error
 		n++
 	}
 	if len(s.Types) > 0 {
+		n++
+	}
+	if s.AllOwned.HasVal() {
+		n++
+	}
+	if len(s.Subjects) > 0 {
+		n++
+	}
+	if s.IsAutomated.HasVal() {
+		n++
+	}
+	if len(s.SubjectTypes) > 0 {
 		n++
 	}
 	buf = cbor.AppendMapHeader(buf, uint64(n))
@@ -1591,6 +1740,36 @@ func (s *ModerationEmitEvent_ReportAction) AppendCBOR(buf []byte) ([]byte, error
 				buf = cbor.AppendText(buf, item)
 			}
 		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "allOwned", buf)
+		if s.AllOwned.HasVal() {
+			buf = append(buf, cborKey_ModerationEmitEvent_ReportAction_allOwned...)
+			buf = cbor.AppendBool(buf, s.AllOwned.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "subjects", buf)
+		if len(s.Subjects) > 0 {
+			buf = append(buf, cborKey_ModerationEmitEvent_ReportAction_subjects...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Subjects)))
+			for _, item := range s.Subjects {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "isAutomated", buf)
+		if s.IsAutomated.HasVal() {
+			buf = append(buf, cborKey_ModerationEmitEvent_ReportAction_isAutomated...)
+			buf = cbor.AppendBool(buf, s.IsAutomated.Val())
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "subjectTypes", buf)
+		if len(s.SubjectTypes) > 0 {
+			buf = append(buf, cborKey_ModerationEmitEvent_ReportAction_subjectTypes...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.SubjectTypes)))
+			for _, item := range s.SubjectTypes {
+				buf = cbor.AppendText(buf, item)
+			}
+		}
 		_, buf = appendCBORExtrasBefore(s.extra, ei, "", buf)
 	} else {
 		if s.All.HasVal() {
@@ -1616,6 +1795,32 @@ func (s *ModerationEmitEvent_ReportAction) AppendCBOR(buf []byte) ([]byte, error
 			buf = append(buf, cborKey_ModerationEmitEvent_ReportAction_types...)
 			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Types)))
 			for _, item := range s.Types {
+				buf = cbor.AppendText(buf, item)
+			}
+		}
+		if s.AllOwned.HasVal() {
+			buf = append(buf, cborKey_ModerationEmitEvent_ReportAction_allOwned...)
+			buf = cbor.AppendBool(buf, s.AllOwned.Val())
+		}
+		if len(s.Subjects) > 0 {
+			buf = append(buf, cborKey_ModerationEmitEvent_ReportAction_subjects...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.Subjects)))
+			for _, item := range s.Subjects {
+				var err error
+				buf, err = item.AppendCBOR(buf)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if s.IsAutomated.HasVal() {
+			buf = append(buf, cborKey_ModerationEmitEvent_ReportAction_isAutomated...)
+			buf = cbor.AppendBool(buf, s.IsAutomated.Val())
+		}
+		if len(s.SubjectTypes) > 0 {
+			buf = append(buf, cborKey_ModerationEmitEvent_ReportAction_subjectTypes...)
+			buf = cbor.AppendArrayHeader(buf, uint64(len(s.SubjectTypes)))
+			for _, item := range s.SubjectTypes {
 				buf = cbor.AppendText(buf, item)
 			}
 		}
@@ -1743,6 +1948,91 @@ func (s *ModerationEmitEvent_ReportAction) UnmarshalCBORAt(data []byte, pos int)
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 8:
+			if string(data[keyStart:keyEnd]) == "allOwned" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v bool
+					v, pos, err = cbor.ReadBool(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.AllOwned = gt.Some(v)
+				}
+			} else if string(data[keyStart:keyEnd]) == "subjects" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.Subjects = make([]ModerationEmitEvent_ReportAction_Subjects, arrLen)
+					for idx := range arrLen {
+						pos, err = s.Subjects[idx].UnmarshalCBORAt(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 11:
+			if string(data[keyStart:keyEnd]) == "isAutomated" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v bool
+					v, pos, err = cbor.ReadBool(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.IsAutomated = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
+		case 12:
+			if string(data[keyStart:keyEnd]) == "subjectTypes" {
+				{
+					arrLen, newPos, err := cbor.ReadArrayHeader(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					if err := cbor.CheckArrayLen(arrLen, data, newPos); err != nil {
+						return 0, err
+					}
+					pos = newPos
+					s.SubjectTypes = make([]string, arrLen)
+					for idx := range arrLen {
+						s.SubjectTypes[idx], pos, err = cbor.ReadText(data, pos)
+						if err != nil {
+							return 0, err
+						}
+					}
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		default:
 			valueStart := pos
 			pos, err = cbor.SkipValue(data, pos)
@@ -1757,11 +2047,15 @@ func (s *ModerationEmitEvent_ReportAction) UnmarshalCBORAt(data []byte, pos int)
 
 // Precomputed JSON key tokens for ModerationEmitEvent_ReportAction.
 var (
-	jsonKey_ModerationEmitEvent_ReportAction_dollar_type = []byte("\"$type\":")
-	jsonKey_ModerationEmitEvent_ReportAction_all         = []byte("\"all\":")
-	jsonKey_ModerationEmitEvent_ReportAction_ids         = []byte("\"ids\":")
-	jsonKey_ModerationEmitEvent_ReportAction_note        = []byte("\"note\":")
-	jsonKey_ModerationEmitEvent_ReportAction_types       = []byte("\"types\":")
+	jsonKey_ModerationEmitEvent_ReportAction_dollar_type  = []byte("\"$type\":")
+	jsonKey_ModerationEmitEvent_ReportAction_all          = []byte("\"all\":")
+	jsonKey_ModerationEmitEvent_ReportAction_allOwned     = []byte("\"allOwned\":")
+	jsonKey_ModerationEmitEvent_ReportAction_ids          = []byte("\"ids\":")
+	jsonKey_ModerationEmitEvent_ReportAction_isAutomated  = []byte("\"isAutomated\":")
+	jsonKey_ModerationEmitEvent_ReportAction_note         = []byte("\"note\":")
+	jsonKey_ModerationEmitEvent_ReportAction_subjectTypes = []byte("\"subjectTypes\":")
+	jsonKey_ModerationEmitEvent_ReportAction_subjects     = []byte("\"subjects\":")
+	jsonKey_ModerationEmitEvent_ReportAction_types        = []byte("\"types\":")
 )
 
 func (s *ModerationEmitEvent_ReportAction) MarshalJSON() ([]byte, error) {
@@ -1787,6 +2081,14 @@ func (s *ModerationEmitEvent_ReportAction) AppendJSON(buf []byte) ([]byte, error
 		buf = cbor.AppendJSONBool(buf, s.All.Val())
 		first = false
 	}
+	if s.AllOwned.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ModerationEmitEvent_ReportAction_allOwned...)
+		buf = cbor.AppendJSONBool(buf, s.AllOwned.Val())
+		first = false
+	}
 	if len(s.Ids) > 0 {
 		if !first {
 			buf = append(buf, ',')
@@ -1802,12 +2104,54 @@ func (s *ModerationEmitEvent_ReportAction) AppendJSON(buf []byte) ([]byte, error
 		buf = append(buf, ']')
 		first = false
 	}
+	if s.IsAutomated.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ModerationEmitEvent_ReportAction_isAutomated...)
+		buf = cbor.AppendJSONBool(buf, s.IsAutomated.Val())
+		first = false
+	}
 	if s.Note.HasVal() {
 		if !first {
 			buf = append(buf, ',')
 		}
 		buf = append(buf, jsonKey_ModerationEmitEvent_ReportAction_note...)
 		buf = cbor.AppendJSONString(buf, s.Note.Val())
+		first = false
+	}
+	if len(s.SubjectTypes) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ModerationEmitEvent_ReportAction_subjectTypes...)
+		buf = append(buf, '[')
+		for i, item := range s.SubjectTypes {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			buf = cbor.AppendJSONString(buf, item)
+		}
+		buf = append(buf, ']')
+		first = false
+	}
+	if len(s.Subjects) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_ModerationEmitEvent_ReportAction_subjects...)
+		buf = append(buf, '[')
+		for i, item := range s.Subjects {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var err error
+			buf, err = item.AppendJSON(buf)
+			if err != nil {
+				return nil, err
+			}
+		}
+		buf = append(buf, ']')
 		first = false
 	}
 	if len(s.Types) > 0 {
@@ -1884,6 +2228,20 @@ func (s *ModerationEmitEvent_ReportAction) UnmarshalJSONAt(data []byte, pos int)
 				}
 				s.All = gt.Some(v)
 			}
+		case "allOwned":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v bool
+				v, pos, err = cbor.ReadJSONBool(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.AllOwned = gt.Some(v)
+			}
 		case "ids":
 			if !cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.ReadJSONArrayStart(data, pos)
@@ -1911,6 +2269,20 @@ func (s *ModerationEmitEvent_ReportAction) UnmarshalJSONAt(data []byte, pos int)
 					return 0, err
 				}
 			}
+		case "isAutomated":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v bool
+				v, pos, err = cbor.ReadJSONBool(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.IsAutomated = gt.Some(v)
+			}
 		case "note":
 			if cbor.IsJSONNull(data, pos) {
 				pos, err = cbor.SkipJSONNull(data, pos)
@@ -1924,6 +2296,60 @@ func (s *ModerationEmitEvent_ReportAction) UnmarshalJSONAt(data []byte, pos int)
 					return 0, err
 				}
 				s.Note = gt.Some(v)
+			}
+		case "subjectTypes":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.SubjectTypes = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem string
+					elem, pos, err = cbor.ReadJSONString(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.SubjectTypes = append(s.SubjectTypes, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			}
+		case "subjects":
+			if !cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.ReadJSONArrayStart(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Subjects = nil
+				for {
+					var done bool
+					pos, done = cbor.ReadJSONArrayEnd(data, pos)
+					if done {
+						break
+					}
+					var elem ModerationEmitEvent_ReportAction_Subjects
+					pos, err = elem.UnmarshalJSONAt(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Subjects = append(s.Subjects, elem)
+					pos = cbor.SkipJSONComma(data, pos)
+				}
+			} else {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
 			}
 		case "types":
 			if !cbor.IsJSONNull(data, pos) {

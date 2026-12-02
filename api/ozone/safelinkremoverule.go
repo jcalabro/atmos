@@ -23,6 +23,7 @@ var (
 	jsonKey_SafelinkRemoveRule_Input_comment     = []byte("\"comment\":")
 	jsonKey_SafelinkRemoveRule_Input_createdBy   = []byte("\"createdBy\":")
 	jsonKey_SafelinkRemoveRule_Input_pattern     = []byte("\"pattern\":")
+	jsonKey_SafelinkRemoveRule_Input_source      = []byte("\"source\":")
 	jsonKey_SafelinkRemoveRule_Input_url         = []byte("\"url\":")
 )
 
@@ -63,6 +64,14 @@ func (s *SafelinkRemoveRule_Input) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, jsonKey_SafelinkRemoveRule_Input_pattern...)
 	buf = cbor.AppendJSONString(buf, s.Pattern)
 	first = false
+	if s.Source.HasVal() {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, jsonKey_SafelinkRemoveRule_Input_source...)
+		buf = cbor.AppendJSONString(buf, s.Source.Val())
+		first = false
+	}
 	if !first {
 		buf = append(buf, ',')
 	}
@@ -147,6 +156,20 @@ func (s *SafelinkRemoveRule_Input) UnmarshalJSONAt(data []byte, pos int) (int, e
 			if err != nil {
 				return 0, err
 			}
+		case "source":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+				if err != nil {
+					return 0, err
+				}
+			} else {
+				var v string
+				v, pos, err = cbor.ReadJSONString(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.Source = gt.Some(v)
+			}
 		case "url":
 			s.URL, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -168,6 +191,7 @@ func (s *SafelinkRemoveRule_Input) UnmarshalJSONAt(data []byte, pos int) (int, e
 var (
 	cborKey_SafelinkRemoveRule_Input_url         = cbor.AppendTextKey(nil, "url")
 	cborKey_SafelinkRemoveRule_Input_dollar_type = cbor.AppendTextKey(nil, "$type")
+	cborKey_SafelinkRemoveRule_Input_source      = cbor.AppendTextKey(nil, "source")
 	cborKey_SafelinkRemoveRule_Input_comment     = cbor.AppendTextKey(nil, "comment")
 	cborKey_SafelinkRemoveRule_Input_pattern     = cbor.AppendTextKey(nil, "pattern")
 	cborKey_SafelinkRemoveRule_Input_createdBy   = cbor.AppendTextKey(nil, "createdBy")
@@ -180,6 +204,9 @@ func (s *SafelinkRemoveRule_Input) MarshalCBOR() ([]byte, error) {
 func (s *SafelinkRemoveRule_Input) AppendCBOR(buf []byte) ([]byte, error) {
 	n := 2 + countExtra(s.extra, extraEncodingCBOR)
 	if s.LexiconTypeID != "" {
+		n++
+	}
+	if s.Source.HasVal() {
 		n++
 	}
 	if s.Comment.HasVal() {
@@ -198,6 +225,11 @@ func (s *SafelinkRemoveRule_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.LexiconTypeID != "" {
 			buf = append(buf, cborKey_SafelinkRemoveRule_Input_dollar_type...)
 			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		ei, buf = appendCBORExtrasBefore(s.extra, ei, "source", buf)
+		if s.Source.HasVal() {
+			buf = append(buf, cborKey_SafelinkRemoveRule_Input_source...)
+			buf = cbor.AppendText(buf, s.Source.Val())
 		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "comment", buf)
 		if s.Comment.HasVal() {
@@ -219,6 +251,10 @@ func (s *SafelinkRemoveRule_Input) AppendCBOR(buf []byte) ([]byte, error) {
 		if s.LexiconTypeID != "" {
 			buf = append(buf, cborKey_SafelinkRemoveRule_Input_dollar_type...)
 			buf = cbor.AppendText(buf, s.LexiconTypeID)
+		}
+		if s.Source.HasVal() {
+			buf = append(buf, cborKey_SafelinkRemoveRule_Input_source...)
+			buf = cbor.AppendText(buf, s.Source.Val())
 		}
 		if s.Comment.HasVal() {
 			buf = append(buf, cborKey_SafelinkRemoveRule_Input_comment...)
@@ -292,6 +328,26 @@ func (s *SafelinkRemoveRule_Input) UnmarshalCBORAt(data []byte, pos int) (int, e
 				}
 				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			}
+		case 6:
+			if string(data[keyStart:keyEnd]) == "source" {
+				if cbor.IsNull(data, pos) {
+					pos++
+				} else {
+					var v string
+					v, pos, err = cbor.ReadText(data, pos)
+					if err != nil {
+						return 0, err
+					}
+					s.Source = gt.Some(v)
+				}
+			} else {
+				valueStart := pos
+				pos, err = cbor.SkipValue(data, pos)
+				if err != nil {
+					return 0, err
+				}
+				s.extra = append(s.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			}
 		case 7:
 			if string(data[keyStart:keyEnd]) == "comment" {
 				if cbor.IsNull(data, pos) {
@@ -354,7 +410,8 @@ type SafelinkRemoveRule_Input struct {
 	Comment       gt.Option[string]        `json:"comment,omitzero"`   // Optional comment about why the rule is being removed
 	CreatedBy     gt.Option[string]        `json:"createdBy,omitzero"` // Optional DID of the user. Only respected when using admin auth.
 	Pattern       SafelinkDefs_PatternType `json:"pattern"`
-	URL           string                   `json:"url"` // The URL or domain to remove the rule for
+	Source        gt.Option[string]        `json:"source,omitzero"` // Source of the rule to remove
+	URL           string                   `json:"url"`             // The URL or domain to remove the rule for
 
 	// extra preserves unknown fields for same-format round-trips.
 	extra []extraField
