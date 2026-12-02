@@ -1,6 +1,9 @@
 package cbor
 
-import "errors"
+import (
+	"errors"
+	"io"
+)
 
 var (
 	errVarintTooLong    = errors.New("varint too long")
@@ -61,4 +64,36 @@ func ReadUvarintMinimal(buf []byte) (uint64, int, error) {
 		s += 7
 	}
 	return 0, 0, errVarintTruncated
+}
+
+// ReadUvarintMinimalReader reads a canonically encoded unsigned varint from r,
+// returning the decoded value and number of bytes consumed. Like
+// ReadUvarintMinimal, it caps the encoding at 9 bytes (63 bits) and rejects
+// trailing zero continuation groups. It returns io.EOF if no bytes are read,
+// and io.ErrUnexpectedEOF if EOF occurs mid-varint.
+func ReadUvarintMinimalReader(r io.ByteReader) (uint64, int, error) {
+	var x uint64
+	var s uint
+	for i := range 9 {
+		b, err := r.ReadByte()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				if i == 0 {
+					return 0, 0, io.EOF
+				}
+				return 0, i, io.ErrUnexpectedEOF
+			}
+			return 0, i, err
+		}
+		if b < 0x80 {
+			if i > 0 && b == 0 {
+				return 0, i + 1, errVarintNonMinimal
+			}
+			x |= uint64(b) << s
+			return x, i + 1, nil
+		}
+		x |= uint64(b&0x7F) << s
+		s += 7
+	}
+	return 0, 9, errVarintTooLong
 }

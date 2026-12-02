@@ -524,7 +524,7 @@ func SkipValue(data []byte, pos int) (int, error) {
 		}
 		return skipScalar(data, pos)
 	}
-	return skipContainer(data, pos)
+	return skipContainer(data, pos, true)
 }
 
 func skipScalar(data []byte, pos int) (int, error) {
@@ -576,7 +576,7 @@ func skipScalar(data []byte, pos int) (int, error) {
 	}
 }
 
-func skipContainer(data []byte, pos int) (int, error) {
+func skipContainer(data []byte, pos int, allowFloats bool) (int, error) {
 	type skipFrame struct {
 		remaining uint64
 		prevStart int
@@ -737,6 +737,9 @@ func skipContainer(data []byte, pos int) (int, error) {
 			case 20, 21, 22:
 				pos = newPos
 			case 27:
+				if !allowFloats {
+					return 0, fmt.Errorf("cbor: floating-point values are not allowed in ATProto records")
+				}
 				_, pos, err = ReadFloat64(data, pos)
 				if err != nil {
 					return 0, err
