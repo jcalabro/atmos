@@ -3,34 +3,39 @@
 package space
 
 import (
-	"errors"
-	"fmt"
 	"net/http"
-	"net/url"
 	"time"
 )
 
-var errInvalidScheme = errors.New("space: endpoint URL must use https scheme")
+type jsNoRedirectTransport struct {
+	base http.RoundTripper
+}
 
-func newSafeHTTPClient(_ bool, timeout time.Duration) *http.Client {
+func (t jsNoRedirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	// Instruct Go's net/http js/wasm fetch transport not to follow redirects
+	// automatically in the browser.
+	clone.Header.Set("js.fetch:redirect", "manual")
+	base := t.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return base.RoundTrip(clone)
+}
+
+func newSafeHTTPClient(allowLoopback bool, timeout time.Duration) *http.Client {
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
+	var tr http.RoundTripper
+	if !allowLoopback {
+		tr = jsNoRedirectTransport{base: http.DefaultTransport}
+	}
 	return &http.Client{
-		Timeout: timeout,
+		Timeout:   timeout,
+		Transport: tr,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-}
-
-func validateEndpointURL(rawURL string, allowLoopback bool) error {
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Host == "" {
-		return fmt.Errorf("space: invalid endpoint URL %q", rawURL)
-	}
-	if !allowLoopback && u.Scheme != "https" {
-		return fmt.Errorf("%w: %q", errInvalidScheme, u.Scheme)
-	}
-	return nil
 }

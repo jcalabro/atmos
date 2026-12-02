@@ -546,7 +546,18 @@ func TestSSRFProtection(t *testing.T) {
 	require.False(t, isBlockedAddr(pubAddr))
 
 	require.ErrorIs(t, validateEndpointURL("http://example.com", false), errInvalidScheme)
-	require.ErrorIs(t, validateEndpointURL("https://127.0.0.1", false), errBlockedIP)
+	for _, bad := range []string{
+		"https://127.0.0.1",
+		"https://127.0.0.1./",
+		"https://localhost",
+		"https://foo.localhost",
+		"https://2130706433/",
+		"https://0x7f.1/",
+		"https://127.1/",
+		"https://0177.0.0.1/",
+	} {
+		require.ErrorIs(t, validateEndpointURL(bad, false), errBlockedIP, "should block %s", bad)
+	}
 	require.NoError(t, validateEndpointURL("https://pds.example.com", false))
 	require.NoError(t, validateEndpointURL("http://127.0.0.1:8080", true))
 }

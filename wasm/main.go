@@ -14,6 +14,7 @@ func main() {
 	registerIdentity(atp)
 	registerXRPC(atp)
 	registerFirehose(atp)
+	registerSpace(atp)
 
 	js.Global().Set("atmos", atp)
 
