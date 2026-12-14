@@ -441,7 +441,11 @@ func (s *SyncSubscribeRepos_Commit) AppendCBOR(buf []byte) ([]byte, error) {
 		buf = append(buf, cborKey_SyncSubscribeRepos_Commit_blobs...)
 		buf = cbor.AppendArrayHeader(buf, uint64(len(s.Blobs)))
 		for _, item := range s.Blobs {
-			_ = item // TODO: unsupported array element CBOR encode
+			var err error
+			buf, err = item.AppendCBOR(buf)
+			if err != nil {
+				return nil, err
+			}
 		}
 		ei, buf = appendCBORExtrasBefore(s.extra, ei, "since", buf)
 		buf = append(buf, cborKey_SyncSubscribeRepos_Commit_since...)
@@ -508,7 +512,11 @@ func (s *SyncSubscribeRepos_Commit) AppendCBOR(buf []byte) ([]byte, error) {
 		buf = append(buf, cborKey_SyncSubscribeRepos_Commit_blobs...)
 		buf = cbor.AppendArrayHeader(buf, uint64(len(s.Blobs)))
 		for _, item := range s.Blobs {
-			_ = item // TODO: unsupported array element CBOR encode
+			var err error
+			buf, err = item.AppendCBOR(buf)
+			if err != nil {
+				return nil, err
+			}
 		}
 		buf = append(buf, cborKey_SyncSubscribeRepos_Commit_since...)
 		if !s.Since.HasVal() {
@@ -651,8 +659,7 @@ func (s *SyncSubscribeRepos_Commit) UnmarshalCBORAt(data []byte, pos int) (int, 
 					pos = newPos
 					s.Blobs = make([]lextypes.LexCIDLink, arrLen)
 					for idx := range arrLen {
-						_ = idx
-						pos, err = cbor.SkipValue(data, pos)
+						pos, err = s.Blobs[idx].UnmarshalCBORAt(data, pos)
 						if err != nil {
 							return 0, err
 						}
@@ -779,7 +786,11 @@ func (s *SyncSubscribeRepos_Commit) AppendJSON(buf []byte) ([]byte, error) {
 		if i > 0 {
 			buf = append(buf, ',')
 		}
-		_ = item // TODO: unsupported array element JSON encode
+		var err error
+		buf, err = item.AppendJSON(buf)
+		if err != nil {
+			return nil, err
+		}
 	}
 	buf = append(buf, ']')
 	first = false
@@ -939,10 +950,12 @@ func (s *SyncSubscribeRepos_Commit) UnmarshalJSONAt(data []byte, pos int) (int, 
 					if done {
 						break
 					}
-					pos, err = cbor.SkipJSONValue(data, pos)
+					var elem lextypes.LexCIDLink
+					pos, err = elem.UnmarshalJSONAt(data, pos)
 					if err != nil {
 						return 0, err
 					}
+					s.Blobs = append(s.Blobs, elem)
 					pos = cbor.SkipJSONComma(data, pos)
 				}
 			} else {

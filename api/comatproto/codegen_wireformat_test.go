@@ -2,6 +2,7 @@ package comatproto
 
 import (
 	"bytes"
+	"encoding/hex"
 	"strings"
 	"testing"
 
@@ -131,4 +132,41 @@ func TestWireFormat_UnboundedArrayHeaderRejected(t *testing.T) {
 		strings.Contains(err.Error(), "array declares") ||
 			strings.Contains(err.Error(), "bytes remain"),
 		"error should be the bounded-length guard, got: %v", err)
+}
+
+// TestWireFormat_CommitBlobsCIDLinkArray pins that #commit.blobs, an array of
+// cid-link, survives CBOR and JSON round-trips. The generator used to emit no
+// element encoder for cid-link arrays: decoding silently produced empty links
+// and encoding wrote the array header with no elements, which is invalid CBOR.
+func TestWireFormat_CommitBlobsCIDLinkArray(t *testing.T) {
+	t.Parallel()
+
+	// A #commit as encoded by indigo's cbor-gen types, with one blob CID
+	// (sha256 dag-cbor of "b") and the commit CID (sha256 dag-cbor of "a").
+	const golden = "ab636f707380637265766d336c33716f32767574737732626373657101647265706f6b6469643a706c633a6162636474696d657818323032362d31322d31345430303a30303a30302e3030305a65626c6f627381d82a582500017112203e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d6573696e6365f666626c6f636b73410166636f6d6d6974d82a58250001711220ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb66726562617365f466746f6f426967f4"
+	in, err := hex.DecodeString(golden)
+	require.NoError(t, err)
+
+	blobCID := cbor.ComputeCID(cbor.CodecDagCBOR, []byte("b"))
+
+	var evt SyncSubscribeRepos_Commit
+	require.NoError(t, evt.UnmarshalCBOR(in))
+	require.Len(t, evt.Blobs, 1)
+	require.Equal(t, blobCID.String(), evt.Blobs[0].Link)
+
+	out, err := evt.MarshalCBOR()
+	require.NoError(t, err)
+	require.Equal(t, golden, hex.EncodeToString(out), "re-encoded #commit must match the original bytes")
+
+	_, err = cbor.Unmarshal(out)
+	require.NoError(t, err, "re-encoded #commit must be valid DAG-CBOR")
+
+	js, err := evt.MarshalJSON()
+	require.NoError(t, err)
+	require.Contains(t, string(js), `"blobs":[{"$link":"`+blobCID.String()+`"}]`)
+
+	var fromJSON SyncSubscribeRepos_Commit
+	require.NoError(t, fromJSON.UnmarshalJSON(js))
+	require.Len(t, fromJSON.Blobs, 1)
+	require.Equal(t, blobCID.String(), fromJSON.Blobs[0].Link)
 }

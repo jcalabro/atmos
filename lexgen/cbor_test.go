@@ -297,3 +297,36 @@ func containsAll(s string, subs ...string) bool {
 	}
 	return true
 }
+
+func TestGenerate_ArrayOfCIDLinksAndBlobs(t *testing.T) {
+	t.Parallel()
+	files := genOne(t, &lexicon.Schema{
+		Lexicon: 1, ID: "app.bsky.feed.post",
+		Defs: map[string]*lexicon.Def{
+			"main": {
+				Type: "object", Required: []string{"links", "blobs"},
+				Properties: map[string]*lexicon.Field{
+					"links": {Type: "array", Items: &lexicon.Field{Type: "cid-link"}},
+					"blobs": {Type: "array", Items: &lexicon.Field{Type: "blob"}},
+				},
+			},
+		},
+	})
+
+	code := string(files["api/bsky/feedpost.go"])
+	require.NotEmpty(t, code)
+
+	// No element type may fall through to the unsupported placeholder, which
+	// writes an array header with no elements (CBOR) or an empty array (JSON),
+	// and skips elements on decode.
+	assert.NotContains(t, code, "unsupported array element")
+
+	// Elements use the shared types' own encoders and decoders.
+	assert.Regexp(t, `Links\s+\[\]lextypes\.LexCIDLink`, code)
+	assert.Regexp(t, `Blobs\s+\[\]lextypes\.LexBlob`, code)
+	assert.Contains(t, code, "buf, err = item.AppendCBOR(buf)")
+	assert.Contains(t, code, "buf, err = item.AppendJSON(buf)")
+	assert.Contains(t, code, "pos, err = s.Links[idx].UnmarshalCBORAt(data, pos)")
+	assert.Contains(t, code, "pos, err = s.Blobs[idx].UnmarshalCBORAt(data, pos)")
+	assert.Contains(t, code, "pos, err = elem.UnmarshalJSONAt(data, pos)")
+}
