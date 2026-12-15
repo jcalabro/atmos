@@ -91,7 +91,7 @@ func VerifyCredentialRequest(headers http.Header, expectedAudience atmos.DID, cn
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidSignature, err)
 	}
-	if !strings.HasPrefix(authVal, CredentialAuthScheme+" ") {
+	if _, ok := cutCredentialScheme(authVal); !ok {
 		return fmt.Errorf("%w: authorization header must use %s scheme", ErrInvalidSignature, CredentialAuthScheme)
 	}
 	audVal, err := singleHeaderValue(headers, HeaderSpaceAudience)
@@ -134,6 +134,48 @@ type sigRequirements struct {
 	keyID      string
 }
 
+// cutCredentialScheme returns the credential JWT from an Authorization
+// value using the space credential scheme. Authentication schemes are
+// case-insensitive (RFC 9110 §11.1), and one or more spaces separate the
+// scheme from its token.
+func cutCredentialScheme(auth string) (string, bool) {
+	scheme, rest, ok := strings.Cut(auth, " ")
+	if !ok || !strings.EqualFold(scheme, CredentialAuthScheme) {
+		return "", false
+	}
+	rest = strings.TrimLeft(rest, " ")
+	if rest == "" {
+		return "", false
+	}
+	return rest, true
+}
+
+// dictHeaderValue returns the value of a Dictionary Structured Field. A
+// field may be split across several field lines, which are combined with
+// ", " before parsing (RFC 9651 §4.2, RFC 9110 §5.3); empty lines are
+// ignored. It is an error if no non-empty line is present.
+func dictHeaderValue(h http.Header, name string) (string, error) {
+	v, ok := joinedHeaderLines(h, name)
+	if !ok {
+		return "", fmt.Errorf("missing %q header", name)
+	}
+	return v, nil
+}
+
+// joinedHeaderLines joins the non-empty field lines of name with ", ".
+// ok is false when the header is absent or every line is empty.
+func joinedHeaderLines(h http.Header, name string) (string, bool) {
+	var lines []string
+	for _, v := range h.Values(name) {
+		if v = strings.TrimSpace(v); v != "" {
+			lines = append(lines, v)
+		}
+	}
+	return strings.Join(lines, ", "), len(lines) > 0
+}
+
+// singleHeaderValue returns a header that must appear exactly once, for
+// fields that cannot be combined across lines (Authorization, a bare DID).
 func singleHeaderValue(h http.Header, name string) (string, error) {
 	vals := h.Values(name)
 	if len(vals) != 1 || vals[0] == "" {
@@ -143,11 +185,11 @@ func singleHeaderValue(h http.Header, name string) (string, error) {
 }
 
 func findTaggedSignature(headers http.Header, req sigRequirements, sentinel error) (string, []byte, error) {
-	inputVal, err := singleHeaderValue(headers, HeaderSignatureInput)
+	inputVal, err := dictHeaderValue(headers, HeaderSignatureInput)
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: %w", sentinel, err)
 	}
-	sigVal, err := singleHeaderValue(headers, HeaderSignature)
+	sigVal, err := dictHeaderValue(headers, HeaderSignature)
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: %w", sentinel, err)
 	}
