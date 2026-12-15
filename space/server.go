@@ -97,8 +97,8 @@ func CredentialAuthMiddleware(dir *identity.Directory, audience atmos.DID, revoc
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			auth := r.Header.Get("Authorization")
-			jwtStr, ok := strings.CutPrefix(auth, CredentialAuthScheme+" ")
-			if !ok || jwtStr == "" {
+			jwtStr, ok := cutCredentialScheme(auth)
+			if !ok {
 				writeXRPCAuthError(w, "AuthRequired", "missing Atproto-Space-Credential authorization")
 				return
 			}

@@ -75,18 +75,15 @@ func FormatMACRequest(profile, keyShareDIDKey string) (string, error) {
 // profile. Returns (nil, nil) if the header is absent or contains no entry for
 // profile. Rejects unsupported parameters (such as created or nonce).
 func ParseMACRequest(headers http.Header, profile string) (*MACRequest, error) {
-	vals := headers.Values(HeaderAcceptSignature)
-	if len(vals) == 0 {
-		return nil, nil
-	}
-	if len(vals) > 1 {
-		return nil, fmt.Errorf("%w: multi-valued Accept-Signature header", ErrInvalidSpaceMAC)
+	acceptVal, ok := joinedHeaderLines(headers, HeaderAcceptSignature)
+	if !ok {
+		return nil, nil // absent
 	}
 	components, _, err := macCoveredComponents(profile)
 	if err != nil {
 		return nil, err
 	}
-	dict, err := parseSFDictionary(vals[0])
+	dict, err := parseSFDictionary(acceptVal)
 	if err != nil {
 		return nil, fmt.Errorf("%w: malformed Accept-Signature: %w", ErrInvalidSpaceMAC, err)
 	}
@@ -296,7 +293,7 @@ func verifyResponseMAC(headers http.Header, profile, keyShareDIDKey string, shar
 		return nil, err
 	}
 
-	coveredVal, err := singleHeaderValue(headers, headerName)
+	coveredVal, err := dictHeaderValue(headers, headerName)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidSpaceMAC, err)
 	}
