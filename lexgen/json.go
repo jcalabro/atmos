@@ -232,7 +232,9 @@ func (g *fileGen) genJSONEncodeArray(buf *strings.Builder, f fieldInfo, accessor
 		fmt.Fprintf(buf, "%s\tbuf = cbor.AppendJSONBool(buf, item)\n", indent)
 	case "bytes":
 		fmt.Fprintf(buf, "%s\tbuf = cbor.AppendJSONBytes(buf, item)\n", indent)
-	case "ref", "object", "union":
+	// cid-link and blob elements are lextypes.LexCIDLink and
+	// lextypes.LexBlob, which carry their own encoders and decoders.
+	case "ref", "object", "union", "cid-link", "blob":
 		fmt.Fprintf(buf, "%s\tvar err error\n", indent)
 		fmt.Fprintf(buf, "%s\tbuf, err = item.AppendJSON(buf)\n", indent)
 		fmt.Fprintf(buf, "%s\tif err != nil { return nil, err }\n", indent)
@@ -453,7 +455,9 @@ func (g *fileGen) genJSONDecodeArray(buf *strings.Builder, f fieldInfo, indent s
 		fmt.Fprintf(buf, "%s\t\t\tif err != nil { return 0, err }\n", indent)
 		fmt.Fprintf(buf, "%s\t\t\ts.%s = append(s.%s, elem)\n", indent, f.goField, f.goField)
 		fmt.Fprintf(buf, "%s\t\t}\n", indent)
-	case "ref", "object", "union":
+	// cid-link and blob elements are lextypes.LexCIDLink and
+	// lextypes.LexBlob, which carry their own encoders and decoders.
+	case "ref", "object", "union", "cid-link", "blob":
 		fmt.Fprintf(buf, "%s\t\tvar elem %s\n", indent, goElemType)
 		fmt.Fprintf(buf, "%s\t\tpos, err = elem.UnmarshalJSONAt(data, pos)\n", indent)
 		fmt.Fprintf(buf, "%s\t\tif err != nil { return 0, err }\n", indent)
