@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/jcalabro/atmos"
 	"github.com/jcalabro/atmos/crypto"
@@ -66,6 +67,50 @@ func (id *Identity) ServiceEndpoint(fragment string) (string, bool) {
 	return s.URL, true
 }
 
+type parsedKeyEntry struct {
+	keyType   string
+	multibase string
+	pub       crypto.PublicKey
+}
+
+// parsedKeyCache is a bounded, lock-free direct-mapped memoization table for
+// immutable (Key.Type, Key.Multibase) -> crypto.PublicKey parses. Both
+// *crypto.P256PublicKey and *crypto.K256PublicKey are immutable values, and a
+// multibase key string maps deterministically to a single public key forever.
+var parsedKeyCache [1024]atomic.Pointer[parsedKeyEntry]
+
+func parseCachedVerificationKey(k Key) (crypto.PublicKey, error) {
+	// FNV-1a 64-bit hash over k.Multibase.
+	h := uint64(14695981039346656037)
+	for i := range len(k.Multibase) {
+		h ^= uint64(k.Multibase[i])
+		h *= 1099511628211
+	}
+	slot := &parsedKeyCache[h&uint64(len(parsedKeyCache)-1)]
+	if entry := slot.Load(); entry != nil && entry.multibase == k.Multibase && entry.keyType == k.Type {
+		return entry.pub, nil
+	}
+
+	var (
+		pub crypto.PublicKey
+		err error
+	)
+	if k.Type == "EcdsaSecp256r1VerificationKey2019" {
+		pub, err = crypto.ParseLegacyP256Multibase(k.Multibase)
+	} else {
+		pub, err = crypto.ParsePublicMultibase(k.Multibase)
+	}
+	if err != nil {
+		return nil, err
+	}
+	slot.Store(&parsedKeyEntry{
+		keyType:   k.Type,
+		multibase: k.Multibase,
+		pub:       pub,
+	})
+	return pub, nil
+}
+
 // KEMKey parses and returns the P-256 #atproto_kem public key for this identity.
 // Supports both Multikey and legacy EcdsaSecp256r1VerificationKey2019 entries.
 func (id *Identity) KEMKey() (*crypto.P256PublicKey, error) {
@@ -74,14 +119,8 @@ func (id *Identity) KEMKey() (*crypto.P256PublicKey, error) {
 		return nil, ErrKEMKeyNotFound
 	}
 	switch k.Type {
-	case "EcdsaSecp256r1VerificationKey2019":
-		pub, err := crypto.ParseLegacyP256Multibase(k.Multibase)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrInvalidKEMKey, err)
-		}
-		return pub, nil
-	case "", "Multikey":
-		pub, err := crypto.ParsePublicMultibase(k.Multibase)
+	case "EcdsaSecp256r1VerificationKey2019", "", "Multikey":
+		pub, err := parseCachedVerificationKey(k)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrInvalidKEMKey, err)
 		}
@@ -97,7 +136,11 @@ func (id *Identity) KEMKey() (*crypto.P256PublicKey, error) {
 
 // PublicKey parses and returns the atproto signing key for this identity.
 func (id *Identity) PublicKey() (crypto.PublicKey, error) {
-	return id.PublicKeyForFragment("atproto")
+	k, ok := id.Keys["atproto"]
+	if !ok {
+		return nil, errors.New("identity: no key for fragment atproto")
+	}
+	return parseCachedVerificationKey(k)
 }
 
 // PublicKeyForFragment parses and returns the verification key identified by the
@@ -113,10 +156,7 @@ func (id *Identity) PublicKeyForFragment(fragment string) (crypto.PublicKey, err
 	if !ok {
 		return nil, errors.New("identity: no key for fragment " + fragment)
 	}
-	if k.Type == "EcdsaSecp256r1VerificationKey2019" {
-		return crypto.ParseLegacyP256Multibase(k.Multibase)
-	}
-	return crypto.ParsePublicMultibase(k.Multibase)
+	return parseCachedVerificationKey(k)
 }
 
 // DIDDocument is the raw JSON structure from a PLC directory or did:web resolution.
@@ -187,8 +227,8 @@ func IdentityFromDocument(doc *DIDDocument) (*Identity, error) {
 	id := &Identity{
 		DID:      did,
 		Handle:   atmos.HandleInvalid,
-		Keys:     make(map[string]Key),
-		Services: make(map[string]ServiceEndpoint),
+		Keys:     make(map[string]Key, len(doc.VerificationMethod)),
+		Services: make(map[string]ServiceEndpoint, len(doc.Service)),
 	}
 
 	// Extract handle from alsoKnownAs.

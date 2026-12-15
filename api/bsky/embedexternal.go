@@ -4,6 +4,7 @@ package bsky
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	comatproto "github.com/jcalabro/atmos/api/comatproto"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
@@ -33,7 +34,7 @@ var (
 )
 
 func (s *EmbedExternal_ColorRGB) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *EmbedExternal_ColorRGB) AppendCBOR(buf []byte) ([]byte, error) {
@@ -89,19 +90,17 @@ func (s *EmbedExternal_ColorRGB) UnmarshalCBORAt(data []byte, pos int) (int, err
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 1:
@@ -163,7 +162,16 @@ var (
 )
 
 func (s *EmbedExternal_ColorRGB) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *EmbedExternal_ColorRGB) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_ColorRGB) AppendJSON(buf []byte) ([]byte, error) {
@@ -229,12 +237,12 @@ func (s *EmbedExternal_ColorRGB) UnmarshalJSONAt(data []byte, pos int) (int, err
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -261,6 +269,7 @@ func (s *EmbedExternal_ColorRGB) UnmarshalJSONAt(data []byte, pos int) (int, err
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -291,7 +300,7 @@ var (
 )
 
 func (s *EmbedExternal_External) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *EmbedExternal_External) AppendCBOR(buf []byte) ([]byte, error) {
@@ -403,19 +412,17 @@ func (s *EmbedExternal_External) UnmarshalCBORAt(data []byte, pos int) (int, err
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -526,7 +533,16 @@ var (
 )
 
 func (s *EmbedExternal_External) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *EmbedExternal_External) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_External) AppendJSON(buf []byte) ([]byte, error) {
@@ -628,12 +644,12 @@ func (s *EmbedExternal_External) UnmarshalJSONAt(data []byte, pos int) (int, err
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -701,6 +717,7 @@ func (s *EmbedExternal_External) UnmarshalJSONAt(data []byte, pos int) (int, err
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -783,19 +800,17 @@ func (s *EmbedExternal) UnmarshalCBORAt(data []byte, pos int) (int, error) {
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -846,6 +861,15 @@ var (
 
 func (s *EmbedExternal) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *EmbedExternal) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal) AppendJSON(buf []byte) ([]byte, error) {
@@ -905,12 +929,12 @@ func (s *EmbedExternal) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -927,6 +951,7 @@ func (s *EmbedExternal) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -954,6 +979,15 @@ type EmbedExternal_View_Data struct {
 
 func (u EmbedExternal_View_Data) MarshalJSON() ([]byte, error) {
 	return u.AppendJSON(make([]byte, 0, 256))
+}
+
+func (u EmbedExternal_View_Data) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (u EmbedExternal_View_Data) AppendJSON(buf []byte) ([]byte, error) {
@@ -989,18 +1023,14 @@ func (u *EmbedExternal_View_Data) UnmarshalJSON(data []byte) error {
 }
 
 func (u *EmbedExternal_View_Data) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "app.bsky.embed.external#viewArticle":
 		var v EmbedExternal_ViewArticle
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1008,7 +1038,7 @@ func (u *EmbedExternal_View_Data) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "app.bsky.embed.external#viewArticlePublication":
 		var v EmbedExternal_ViewArticlePublication
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1016,7 +1046,7 @@ func (u *EmbedExternal_View_Data) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "app.bsky.embed.external#viewGallery":
 		var v EmbedExternal_ViewGallery
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1024,14 +1054,18 @@ func (u *EmbedExternal_View_Data) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "app.bsky.embed.external#viewLivestream":
 		var v EmbedExternal_ViewLivestream
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.EmbedExternal_ViewLivestream = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -1134,7 +1168,7 @@ var (
 )
 
 func (s *EmbedExternal_View) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *EmbedExternal_View) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1222,19 +1256,17 @@ func (s *EmbedExternal_View) UnmarshalCBORAt(data []byte, pos int) (int, error) 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -1305,7 +1337,16 @@ var (
 )
 
 func (s *EmbedExternal_View) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *EmbedExternal_View) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_View) AppendJSON(buf []byte) ([]byte, error) {
@@ -1382,12 +1423,12 @@ func (s *EmbedExternal_View) UnmarshalJSONAt(data []byte, pos int) (int, error) 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1418,6 +1459,7 @@ func (s *EmbedExternal_View) UnmarshalJSONAt(data []byte, pos int) (int, error) 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1468,7 +1510,7 @@ var (
 )
 
 func (s *EmbedExternal_ViewArticle) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *EmbedExternal_ViewArticle) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1760,19 +1802,17 @@ func (s *EmbedExternal_ViewArticle) UnmarshalCBORAt(data []byte, pos int) (int, 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -2060,7 +2100,16 @@ var (
 )
 
 func (s *EmbedExternal_ViewArticle) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *EmbedExternal_ViewArticle) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_ViewArticle) AppendJSON(buf []byte) ([]byte, error) {
@@ -2284,12 +2333,12 @@ func (s *EmbedExternal_ViewArticle) UnmarshalJSONAt(data []byte, pos int) (int, 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2536,6 +2585,7 @@ func (s *EmbedExternal_ViewArticle) UnmarshalJSONAt(data []byte, pos int) (int, 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2586,7 +2636,7 @@ var (
 )
 
 func (s *EmbedExternal_ViewArticlePublication) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *EmbedExternal_ViewArticlePublication) AppendCBOR(buf []byte) ([]byte, error) {
@@ -2878,19 +2928,17 @@ func (s *EmbedExternal_ViewArticlePublication) UnmarshalCBORAt(data []byte, pos 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -3196,7 +3244,16 @@ var (
 )
 
 func (s *EmbedExternal_ViewArticlePublication) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *EmbedExternal_ViewArticlePublication) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_ViewArticlePublication) AppendJSON(buf []byte) ([]byte, error) {
@@ -3420,12 +3477,12 @@ func (s *EmbedExternal_ViewArticlePublication) UnmarshalJSONAt(data []byte, pos 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3672,6 +3729,7 @@ func (s *EmbedExternal_ViewArticlePublication) UnmarshalJSONAt(data []byte, pos 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3789,19 +3847,17 @@ func (s *EmbedExternal_ViewArticlePublicationTheme) UnmarshalCBORAt(data []byte,
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -3914,6 +3970,15 @@ func (s *EmbedExternal_ViewArticlePublicationTheme) MarshalJSON() ([]byte, error
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *EmbedExternal_ViewArticlePublicationTheme) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *EmbedExternal_ViewArticlePublicationTheme) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -3991,12 +4056,12 @@ func (s *EmbedExternal_ViewArticlePublicationTheme) UnmarshalJSONAt(data []byte,
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -4064,6 +4129,7 @@ func (s *EmbedExternal_ViewArticlePublicationTheme) UnmarshalJSONAt(data []byte,
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -4183,19 +4249,17 @@ func (s *EmbedExternal_ViewArticlePublicationViewerState) UnmarshalCBORAt(data [
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -4303,6 +4367,15 @@ func (s *EmbedExternal_ViewArticlePublicationViewerState) MarshalJSON() ([]byte,
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *EmbedExternal_ViewArticlePublicationViewerState) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *EmbedExternal_ViewArticlePublicationViewerState) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -4383,12 +4456,12 @@ func (s *EmbedExternal_ViewArticlePublicationViewerState) UnmarshalJSONAt(data [
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -4455,6 +4528,7 @@ func (s *EmbedExternal_ViewArticlePublicationViewerState) UnmarshalJSONAt(data [
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -4574,19 +4648,17 @@ func (s *EmbedExternal_ViewArticleViewerState) UnmarshalCBORAt(data []byte, pos 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -4694,6 +4766,15 @@ func (s *EmbedExternal_ViewArticleViewerState) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *EmbedExternal_ViewArticleViewerState) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *EmbedExternal_ViewArticleViewerState) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -4774,12 +4855,12 @@ func (s *EmbedExternal_ViewArticleViewerState) UnmarshalJSONAt(data []byte, pos 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -4846,6 +4927,7 @@ func (s *EmbedExternal_ViewArticleViewerState) UnmarshalJSONAt(data []byte, pos 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -4888,7 +4970,7 @@ var (
 )
 
 func (s *EmbedExternal_ViewExternal) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *EmbedExternal_ViewExternal) AppendCBOR(buf []byte) ([]byte, error) {
@@ -5100,19 +5182,17 @@ func (s *EmbedExternal_ViewExternal) UnmarshalCBORAt(data []byte, pos int) (int,
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -5336,7 +5416,16 @@ var (
 )
 
 func (s *EmbedExternal_ViewExternal) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *EmbedExternal_ViewExternal) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_ViewExternal) AppendJSON(buf []byte) ([]byte, error) {
@@ -5508,12 +5597,12 @@ func (s *EmbedExternal_ViewExternal) UnmarshalJSONAt(data []byte, pos int) (int,
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -5691,6 +5780,7 @@ func (s *EmbedExternal_ViewExternal) UnmarshalJSONAt(data []byte, pos int) (int,
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -5723,7 +5813,7 @@ var (
 )
 
 func (s *EmbedExternal_ViewExternalSource) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *EmbedExternal_ViewExternalSource) AppendCBOR(buf []byte) ([]byte, error) {
@@ -5828,19 +5918,17 @@ func (s *EmbedExternal_ViewExternalSource) UnmarshalCBORAt(data []byte, pos int)
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -5950,7 +6038,16 @@ var (
 )
 
 func (s *EmbedExternal_ViewExternalSource) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *EmbedExternal_ViewExternalSource) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_ViewExternalSource) AppendJSON(buf []byte) ([]byte, error) {
@@ -6043,12 +6140,12 @@ func (s *EmbedExternal_ViewExternalSource) UnmarshalJSONAt(data []byte, pos int)
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -6112,6 +6209,7 @@ func (s *EmbedExternal_ViewExternalSource) UnmarshalJSONAt(data []byte, pos int)
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -6142,7 +6240,7 @@ var (
 )
 
 func (s *EmbedExternal_ViewExternalSourceTheme) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *EmbedExternal_ViewExternalSourceTheme) AppendCBOR(buf []byte) ([]byte, error) {
@@ -6303,19 +6401,17 @@ func (s *EmbedExternal_ViewExternalSourceTheme) UnmarshalCBORAt(data []byte, pos
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -6425,7 +6521,16 @@ var (
 )
 
 func (s *EmbedExternal_ViewExternalSourceTheme) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *EmbedExternal_ViewExternalSourceTheme) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_ViewExternalSourceTheme) AppendJSON(buf []byte) ([]byte, error) {
@@ -6541,12 +6646,12 @@ func (s *EmbedExternal_ViewExternalSourceTheme) UnmarshalJSONAt(data []byte, pos
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -6614,6 +6719,7 @@ func (s *EmbedExternal_ViewExternalSourceTheme) UnmarshalJSONAt(data []byte, pos
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -6652,6 +6758,15 @@ func (u EmbedExternal_ViewGallery_Items) MarshalJSON() ([]byte, error) {
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u EmbedExternal_ViewGallery_Items) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u EmbedExternal_ViewGallery_Items) AppendJSON(buf []byte) ([]byte, error) {
 	if u.EmbedExternal_ViewGalleryImage.HasVal() {
 		v := *u.EmbedExternal_ViewGalleryImage.Val()
@@ -6670,25 +6785,25 @@ func (u *EmbedExternal_ViewGallery_Items) UnmarshalJSON(data []byte) error {
 }
 
 func (u *EmbedExternal_ViewGallery_Items) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "app.bsky.embed.external#viewGalleryImage":
 		var v EmbedExternal_ViewGalleryImage
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.EmbedExternal_ViewGalleryImage = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -6764,7 +6879,7 @@ var (
 )
 
 func (s *EmbedExternal_ViewGallery) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *EmbedExternal_ViewGallery) AppendCBOR(buf []byte) ([]byte, error) {
@@ -7033,19 +7148,17 @@ func (s *EmbedExternal_ViewGallery) UnmarshalCBORAt(data []byte, pos int) (int, 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -7328,7 +7441,16 @@ var (
 )
 
 func (s *EmbedExternal_ViewGallery) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *EmbedExternal_ViewGallery) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_ViewGallery) AppendJSON(buf []byte) ([]byte, error) {
@@ -7544,12 +7666,12 @@ func (s *EmbedExternal_ViewGallery) UnmarshalJSONAt(data []byte, pos int) (int, 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -7795,6 +7917,7 @@ func (s *EmbedExternal_ViewGallery) UnmarshalJSONAt(data []byte, pos int) (int, 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -7823,7 +7946,7 @@ var (
 )
 
 func (s *EmbedExternal_ViewGalleryImage) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *EmbedExternal_ViewGalleryImage) AppendCBOR(buf []byte) ([]byte, error) {
@@ -7916,19 +8039,17 @@ func (s *EmbedExternal_ViewGalleryImage) UnmarshalCBORAt(data []byte, pos int) (
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -8035,7 +8156,16 @@ var (
 )
 
 func (s *EmbedExternal_ViewGalleryImage) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *EmbedExternal_ViewGalleryImage) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_ViewGalleryImage) AppendJSON(buf []byte) ([]byte, error) {
@@ -8120,12 +8250,12 @@ func (s *EmbedExternal_ViewGalleryImage) UnmarshalJSONAt(data []byte, pos int) (
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -8175,6 +8305,7 @@ func (s *EmbedExternal_ViewGalleryImage) UnmarshalJSONAt(data []byte, pos int) (
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -8294,19 +8425,17 @@ func (s *EmbedExternal_ViewGalleryViewerState) UnmarshalCBORAt(data []byte, pos 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -8414,6 +8543,15 @@ func (s *EmbedExternal_ViewGalleryViewerState) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *EmbedExternal_ViewGalleryViewerState) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *EmbedExternal_ViewGalleryViewerState) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -8494,12 +8632,12 @@ func (s *EmbedExternal_ViewGalleryViewerState) UnmarshalJSONAt(data []byte, pos 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -8566,6 +8704,7 @@ func (s *EmbedExternal_ViewGalleryViewerState) UnmarshalJSONAt(data []byte, pos 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -8614,7 +8753,7 @@ var (
 )
 
 func (s *EmbedExternal_ViewLivestream) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *EmbedExternal_ViewLivestream) AppendCBOR(buf []byte) ([]byte, error) {
@@ -8837,19 +8976,17 @@ func (s *EmbedExternal_ViewLivestream) UnmarshalCBORAt(data []byte, pos int) (in
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -9121,7 +9258,16 @@ var (
 )
 
 func (s *EmbedExternal_ViewLivestream) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *EmbedExternal_ViewLivestream) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *EmbedExternal_ViewLivestream) AppendJSON(buf []byte) ([]byte, error) {
@@ -9306,12 +9452,12 @@ func (s *EmbedExternal_ViewLivestream) UnmarshalJSONAt(data []byte, pos int) (in
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -9522,6 +9668,7 @@ func (s *EmbedExternal_ViewLivestream) UnmarshalJSONAt(data []byte, pos int) (in
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)

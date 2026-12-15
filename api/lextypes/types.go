@@ -4,6 +4,7 @@ package lextypes
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 
 	"github.com/jcalabro/atmos/cbor"
 )
@@ -103,23 +104,19 @@ func (b *LexBlob) UnmarshalCBORAt(data []byte, pos int) (int, error) {
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
-		key, newPos, err := cbor.ReadText(data, pos)
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		keyStart := newPos - len(key)
-		keyEnd := newPos
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
-		switch key {
+		switch string(data[keyStart:keyEnd]) {
 		case "$type":
 			b.Type, pos, err = cbor.ReadText(data, pos)
 		case "ref":
@@ -138,7 +135,7 @@ func (b *LexBlob) UnmarshalCBORAt(data []byte, pos int) (int, error) {
 			if err != nil {
 				return 0, err
 			}
-			b.extra = append(b.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
+			b.extra = append(b.extra, extraField{Key: string(data[keyStart:keyEnd]), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingCBOR})
 			continue
 		}
 		if err != nil {
@@ -194,6 +191,16 @@ func (b *LexBlob) MarshalJSON() ([]byte, error) {
 	return b.AppendJSON(make([]byte, 0, 128))
 }
 
+// MarshalJSONTo encodes a LexBlob using a stack scratch buffer.
+func (b *LexBlob) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := b.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 // AppendJSON appends the JSON encoding to buf.
 func (b *LexBlob) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
@@ -245,12 +252,12 @@ func (b *LexBlob) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var key []byte
+		key, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(key) {
 		case "$type":
 			b.Type, pos, err = cbor.ReadJSONString(data, pos)
 		case "ref":
@@ -265,7 +272,7 @@ func (b *LexBlob) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 			if err != nil {
 				return 0, err
 			}
-			b.extra = append(b.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
+			b.extra = append(b.extra, extraField{Key: string(key), Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		if err != nil {
 			return 0, err
@@ -280,6 +287,16 @@ var jsonKey_LexCIDLink_link = []byte("\"$link\":")
 // MarshalJSON encodes a LexCIDLink to JSON.
 func (c *LexCIDLink) MarshalJSON() ([]byte, error) {
 	return c.AppendJSON(make([]byte, 0, 64))
+}
+
+// MarshalJSONTo encodes a LexCIDLink using a stack scratch buffer.
+func (c *LexCIDLink) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := c.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 // AppendJSON appends the JSON encoding to buf.
@@ -310,12 +327,12 @@ func (c *LexCIDLink) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var key []byte
+		key, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(key) {
 		case "$link":
 			c.Link, pos, err = cbor.ReadJSONString(data, pos)
 		default:

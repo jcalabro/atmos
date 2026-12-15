@@ -5,6 +5,7 @@ package bsky
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
 	"github.com/jcalabro/atmos/cbor"
@@ -30,7 +31,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_ContactMatchNotification) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_ContactMatchNotification) AppendCBOR(buf []byte) ([]byte, error) {
@@ -76,19 +77,17 @@ func (s *NotificationGetGroupedNotifications_ContactMatchNotification) Unmarshal
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -129,7 +128,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_ContactMatchNotification) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *NotificationGetGroupedNotifications_ContactMatchNotification) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_ContactMatchNotification) AppendJSON(buf []byte) ([]byte, error) {
@@ -183,12 +191,12 @@ func (s *NotificationGetGroupedNotifications_ContactMatchNotification) Unmarshal
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -205,6 +213,7 @@ func (s *NotificationGetGroupedNotifications_ContactMatchNotification) Unmarshal
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -231,7 +240,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_FollowBackNotification) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_FollowBackNotification) AppendCBOR(buf []byte) ([]byte, error) {
@@ -289,19 +298,17 @@ func (s *NotificationGetGroupedNotifications_FollowBackNotification) UnmarshalCB
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -366,6 +373,15 @@ func (s *NotificationGetGroupedNotifications_FollowBackNotification) MarshalJSON
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_FollowBackNotification) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_FollowBackNotification) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -425,12 +441,12 @@ func (s *NotificationGetGroupedNotifications_FollowBackNotification) UnmarshalJS
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -461,6 +477,7 @@ func (s *NotificationGetGroupedNotifications_FollowBackNotification) UnmarshalJS
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -485,7 +502,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_FollowGroup) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_FollowGroup) AppendCBOR(buf []byte) ([]byte, error) {
@@ -545,19 +562,17 @@ func (s *NotificationGetGroupedNotifications_FollowGroup) UnmarshalCBORAt(data [
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -612,6 +627,15 @@ var (
 
 func (s *NotificationGetGroupedNotifications_FollowGroup) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *NotificationGetGroupedNotifications_FollowGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_FollowGroup) AppendJSON(buf []byte) ([]byte, error) {
@@ -676,12 +700,12 @@ func (s *NotificationGetGroupedNotifications_FollowGroup) UnmarshalJSONAt(data [
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -720,6 +744,7 @@ func (s *NotificationGetGroupedNotifications_FollowGroup) UnmarshalJSONAt(data [
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -746,7 +771,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_FollowItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_FollowItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -804,19 +829,17 @@ func (s *NotificationGetGroupedNotifications_FollowItem) UnmarshalCBORAt(data []
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -881,6 +904,15 @@ func (s *NotificationGetGroupedNotifications_FollowItem) MarshalJSON() ([]byte, 
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_FollowItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_FollowItem) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -940,12 +972,12 @@ func (s *NotificationGetGroupedNotifications_FollowItem) UnmarshalJSONAt(data []
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -976,6 +1008,7 @@ func (s *NotificationGetGroupedNotifications_FollowItem) UnmarshalJSONAt(data []
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1067,19 +1100,17 @@ func (s *NotificationGetGroupedNotifications_GeneratorLikeGroup) UnmarshalCBORAt
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -1151,6 +1182,15 @@ func (s *NotificationGetGroupedNotifications_GeneratorLikeGroup) MarshalJSON() (
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_GeneratorLikeGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_GeneratorLikeGroup) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -1219,12 +1259,12 @@ func (s *NotificationGetGroupedNotifications_GeneratorLikeGroup) UnmarshalJSONAt
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1268,6 +1308,7 @@ func (s *NotificationGetGroupedNotifications_GeneratorLikeGroup) UnmarshalJSONAt
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1292,7 +1333,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_GeneratorLikeItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_GeneratorLikeItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1338,19 +1379,17 @@ func (s *NotificationGetGroupedNotifications_GeneratorLikeItem) UnmarshalCBORAt(
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -1391,7 +1430,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_GeneratorLikeItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *NotificationGetGroupedNotifications_GeneratorLikeItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_GeneratorLikeItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -1445,12 +1493,12 @@ func (s *NotificationGetGroupedNotifications_GeneratorLikeItem) UnmarshalJSONAt(
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1467,6 +1515,7 @@ func (s *NotificationGetGroupedNotifications_GeneratorLikeItem) UnmarshalJSONAt(
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1514,6 +1563,15 @@ type NotificationGetGroupedNotifications_Group_Kind struct {
 
 func (u NotificationGetGroupedNotifications_Group_Kind) MarshalJSON() ([]byte, error) {
 	return u.AppendJSON(make([]byte, 0, 256))
+}
+
+func (u NotificationGetGroupedNotifications_Group_Kind) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (u NotificationGetGroupedNotifications_Group_Kind) AppendJSON(buf []byte) ([]byte, error) {
@@ -1624,18 +1682,14 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSON(data []by
 }
 
 func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "app.bsky.notification.getGroupedNotifications#likeGroup":
 		var v NotificationGetGroupedNotifications_LikeGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1643,7 +1697,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#multiPostLikeGroup":
 		var v NotificationGetGroupedNotifications_MultiPostLikeGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1651,7 +1705,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#multiPostRepostGroup":
 		var v NotificationGetGroupedNotifications_MultiPostRepostGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1659,7 +1713,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#multiPostLikeViaRepostGroup":
 		var v NotificationGetGroupedNotifications_MultiPostLikeViaRepostGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1667,7 +1721,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#multiPostRepostViaRepostGroup":
 		var v NotificationGetGroupedNotifications_MultiPostRepostViaRepostGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1675,7 +1729,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#repostGroup":
 		var v NotificationGetGroupedNotifications_RepostGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1683,7 +1737,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#likeViaRepostGroup":
 		var v NotificationGetGroupedNotifications_LikeViaRepostGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1691,7 +1745,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#repostViaRepostGroup":
 		var v NotificationGetGroupedNotifications_RepostViaRepostGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1699,7 +1753,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#followGroup":
 		var v NotificationGetGroupedNotifications_FollowGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1707,7 +1761,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#subscribedPostGroup":
 		var v NotificationGetGroupedNotifications_SubscribedPostGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1715,7 +1769,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#generatorLikeGroup":
 		var v NotificationGetGroupedNotifications_GeneratorLikeGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1723,7 +1777,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#replyNotification":
 		var v NotificationGetGroupedNotifications_ReplyNotification
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1731,7 +1785,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#quoteNotification":
 		var v NotificationGetGroupedNotifications_QuoteNotification
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1739,7 +1793,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#mentionNotification":
 		var v NotificationGetGroupedNotifications_MentionNotification
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1747,7 +1801,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#followBackNotification":
 		var v NotificationGetGroupedNotifications_FollowBackNotification
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1755,7 +1809,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#verifiedNotification":
 		var v NotificationGetGroupedNotifications_VerifiedNotification
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1763,7 +1817,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#unverifiedNotification":
 		var v NotificationGetGroupedNotifications_UnverifiedNotification
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1771,7 +1825,7 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#starterPackJoinedNotification":
 		var v NotificationGetGroupedNotifications_StarterPackJoinedNotification
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1779,14 +1833,18 @@ func (u *NotificationGetGroupedNotifications_Group_Kind) UnmarshalJSONAt(data []
 		return endPos, nil
 	case "app.bsky.notification.getGroupedNotifications#contactMatchNotification":
 		var v NotificationGetGroupedNotifications_ContactMatchNotification
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.NotificationGetGroupedNotifications_ContactMatchNotification = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -2087,7 +2145,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_Group) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *NotificationGetGroupedNotifications_Group) AppendCBOR(buf []byte) ([]byte, error) {
@@ -2165,19 +2223,17 @@ func (s *NotificationGetGroupedNotifications_Group) UnmarshalCBORAt(data []byte,
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 2:
@@ -2278,7 +2334,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_Group) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *NotificationGetGroupedNotifications_Group) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_Group) AppendJSON(buf []byte) ([]byte, error) {
@@ -2362,12 +2427,12 @@ func (s *NotificationGetGroupedNotifications_Group) UnmarshalJSONAt(data []byte,
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2404,6 +2469,7 @@ func (s *NotificationGetGroupedNotifications_Group) UnmarshalJSONAt(data []byte,
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2495,19 +2561,17 @@ func (s *NotificationGetGroupedNotifications_LikeGroup) UnmarshalCBORAt(data []b
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -2579,6 +2643,15 @@ func (s *NotificationGetGroupedNotifications_LikeGroup) MarshalJSON() ([]byte, e
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_LikeGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_LikeGroup) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -2647,12 +2720,12 @@ func (s *NotificationGetGroupedNotifications_LikeGroup) UnmarshalJSONAt(data []b
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2696,6 +2769,7 @@ func (s *NotificationGetGroupedNotifications_LikeGroup) UnmarshalJSONAt(data []b
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2720,7 +2794,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_LikeItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_LikeItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -2766,19 +2840,17 @@ func (s *NotificationGetGroupedNotifications_LikeItem) UnmarshalCBORAt(data []by
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -2819,7 +2891,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_LikeItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *NotificationGetGroupedNotifications_LikeItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_LikeItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -2873,12 +2954,12 @@ func (s *NotificationGetGroupedNotifications_LikeItem) UnmarshalJSONAt(data []by
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2895,6 +2976,7 @@ func (s *NotificationGetGroupedNotifications_LikeItem) UnmarshalJSONAt(data []by
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2993,19 +3075,17 @@ func (s *NotificationGetGroupedNotifications_LikeViaRepostGroup) UnmarshalCBORAt
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -3092,6 +3172,15 @@ func (s *NotificationGetGroupedNotifications_LikeViaRepostGroup) MarshalJSON() (
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_LikeViaRepostGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_LikeViaRepostGroup) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -3166,12 +3255,12 @@ func (s *NotificationGetGroupedNotifications_LikeViaRepostGroup) UnmarshalJSONAt
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3220,6 +3309,7 @@ func (s *NotificationGetGroupedNotifications_LikeViaRepostGroup) UnmarshalJSONAt
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3244,7 +3334,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_LikeViaRepostItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_LikeViaRepostItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -3290,19 +3380,17 @@ func (s *NotificationGetGroupedNotifications_LikeViaRepostItem) UnmarshalCBORAt(
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -3343,7 +3431,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_LikeViaRepostItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *NotificationGetGroupedNotifications_LikeViaRepostItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_LikeViaRepostItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -3397,12 +3494,12 @@ func (s *NotificationGetGroupedNotifications_LikeViaRepostItem) UnmarshalJSONAt(
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3419,6 +3516,7 @@ func (s *NotificationGetGroupedNotifications_LikeViaRepostItem) UnmarshalJSONAt(
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3435,7 +3533,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_Output) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *NotificationGetGroupedNotifications_Output) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_Output) AppendJSON(buf []byte) ([]byte, error) {
@@ -3535,12 +3642,12 @@ func (s *NotificationGetGroupedNotifications_Output) UnmarshalJSONAt(data []byte
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3634,6 +3741,7 @@ func (s *NotificationGetGroupedNotifications_Output) UnmarshalJSONAt(data []byte
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3760,19 +3868,17 @@ func (s *NotificationGetGroupedNotifications_Output) UnmarshalCBORAt(data []byte
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -3892,6 +3998,15 @@ func (u NotificationGetGroupedNotifications_Output_RelatedViews) MarshalJSON() (
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u NotificationGetGroupedNotifications_Output_RelatedViews) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u NotificationGetGroupedNotifications_Output_RelatedViews) AppendJSON(buf []byte) ([]byte, error) {
 	if u.ActorDefs_ProfileViewBasic.HasVal() {
 		v := *u.ActorDefs_ProfileViewBasic.Val()
@@ -3935,18 +4050,14 @@ func (u *NotificationGetGroupedNotifications_Output_RelatedViews) UnmarshalJSON(
 }
 
 func (u *NotificationGetGroupedNotifications_Output_RelatedViews) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "app.bsky.actor.defs#profileViewBasic":
 		var v ActorDefs_ProfileViewBasic
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -3954,7 +4065,7 @@ func (u *NotificationGetGroupedNotifications_Output_RelatedViews) UnmarshalJSONA
 		return endPos, nil
 	case "app.bsky.feed.defs#blockedPost":
 		var v FeedDefs_BlockedPost
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -3962,7 +4073,7 @@ func (u *NotificationGetGroupedNotifications_Output_RelatedViews) UnmarshalJSONA
 		return endPos, nil
 	case "app.bsky.feed.defs#generatorView":
 		var v FeedDefs_GeneratorView
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -3970,7 +4081,7 @@ func (u *NotificationGetGroupedNotifications_Output_RelatedViews) UnmarshalJSONA
 		return endPos, nil
 	case "app.bsky.feed.defs#notFoundPost":
 		var v FeedDefs_NotFoundPost
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -3978,7 +4089,7 @@ func (u *NotificationGetGroupedNotifications_Output_RelatedViews) UnmarshalJSONA
 		return endPos, nil
 	case "app.bsky.feed.defs#postView":
 		var v FeedDefs_PostView
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -3986,14 +4097,18 @@ func (u *NotificationGetGroupedNotifications_Output_RelatedViews) UnmarshalJSONA
 		return endPos, nil
 	case "app.bsky.graph.defs#starterPackViewBasic":
 		var v GraphDefs_StarterPackViewBasic
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.GraphDefs_StarterPackViewBasic = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -4163,7 +4278,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_MentionNotification) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_MentionNotification) AppendCBOR(buf []byte) ([]byte, error) {
@@ -4221,19 +4336,17 @@ func (s *NotificationGetGroupedNotifications_MentionNotification) UnmarshalCBORA
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -4307,6 +4420,15 @@ func (s *NotificationGetGroupedNotifications_MentionNotification) MarshalJSON() 
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_MentionNotification) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_MentionNotification) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -4366,12 +4488,12 @@ func (s *NotificationGetGroupedNotifications_MentionNotification) UnmarshalJSONA
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -4402,6 +4524,7 @@ func (s *NotificationGetGroupedNotifications_MentionNotification) UnmarshalJSONA
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -4493,19 +4616,17 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeGroup) UnmarshalCBORAt
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -4566,6 +4687,15 @@ var (
 
 func (s *NotificationGetGroupedNotifications_MultiPostLikeGroup) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *NotificationGetGroupedNotifications_MultiPostLikeGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_MultiPostLikeGroup) AppendJSON(buf []byte) ([]byte, error) {
@@ -4636,12 +4766,12 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeGroup) UnmarshalJSONAt
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -4685,6 +4815,7 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeGroup) UnmarshalJSONAt
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -4709,7 +4840,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_MultiPostLikeItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_MultiPostLikeItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -4755,19 +4886,17 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeItem) UnmarshalCBORAt(
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -4817,7 +4946,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_MultiPostLikeItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *NotificationGetGroupedNotifications_MultiPostLikeItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_MultiPostLikeItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -4871,12 +5009,12 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeItem) UnmarshalJSONAt(
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -4893,6 +5031,7 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeItem) UnmarshalJSONAt(
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -4984,19 +5123,17 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostGroup) Unmars
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -5057,6 +5194,15 @@ var (
 
 func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostGroup) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostGroup) AppendJSON(buf []byte) ([]byte, error) {
@@ -5127,12 +5273,12 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostGroup) Unmars
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -5176,6 +5322,7 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostGroup) Unmars
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -5202,7 +5349,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -5253,19 +5400,17 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostItem) Unmarsh
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -5333,6 +5478,15 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostItem) Marshal
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostItem) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -5390,12 +5544,12 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostItem) Unmarsh
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -5417,6 +5571,7 @@ func (s *NotificationGetGroupedNotifications_MultiPostLikeViaRepostItem) Unmarsh
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -5508,19 +5663,17 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostGroup) UnmarshalCBOR
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -5581,6 +5734,15 @@ var (
 
 func (s *NotificationGetGroupedNotifications_MultiPostRepostGroup) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *NotificationGetGroupedNotifications_MultiPostRepostGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_MultiPostRepostGroup) AppendJSON(buf []byte) ([]byte, error) {
@@ -5651,12 +5813,12 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostGroup) UnmarshalJSON
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -5700,6 +5862,7 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostGroup) UnmarshalJSON
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -5724,7 +5887,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_MultiPostRepostItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_MultiPostRepostItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -5770,19 +5933,17 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostItem) UnmarshalCBORA
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -5832,7 +5993,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_MultiPostRepostItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *NotificationGetGroupedNotifications_MultiPostRepostItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_MultiPostRepostItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -5886,12 +6056,12 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostItem) UnmarshalJSONA
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -5908,6 +6078,7 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostItem) UnmarshalJSONA
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -5999,19 +6170,17 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostGroup) Unma
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -6072,6 +6241,15 @@ var (
 
 func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostGroup) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostGroup) AppendJSON(buf []byte) ([]byte, error) {
@@ -6142,12 +6320,12 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostGroup) Unma
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -6191,6 +6369,7 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostGroup) Unma
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -6217,7 +6396,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -6268,19 +6447,17 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostItem) Unmar
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -6348,6 +6525,15 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostItem) Marsh
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostItem) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -6405,12 +6591,12 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostItem) Unmar
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -6432,6 +6618,7 @@ func (s *NotificationGetGroupedNotifications_MultiPostRepostViaRepostItem) Unmar
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -6458,7 +6645,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_QuoteNotification) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_QuoteNotification) AppendCBOR(buf []byte) ([]byte, error) {
@@ -6516,19 +6703,17 @@ func (s *NotificationGetGroupedNotifications_QuoteNotification) UnmarshalCBORAt(
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -6602,6 +6787,15 @@ func (s *NotificationGetGroupedNotifications_QuoteNotification) MarshalJSON() ([
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_QuoteNotification) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_QuoteNotification) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -6661,12 +6855,12 @@ func (s *NotificationGetGroupedNotifications_QuoteNotification) UnmarshalJSONAt(
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -6697,6 +6891,7 @@ func (s *NotificationGetGroupedNotifications_QuoteNotification) UnmarshalJSONAt(
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -6723,7 +6918,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_ReplyNotification) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_ReplyNotification) AppendCBOR(buf []byte) ([]byte, error) {
@@ -6774,19 +6969,17 @@ func (s *NotificationGetGroupedNotifications_ReplyNotification) UnmarshalCBORAt(
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -6854,6 +7047,15 @@ func (s *NotificationGetGroupedNotifications_ReplyNotification) MarshalJSON() ([
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_ReplyNotification) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_ReplyNotification) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -6911,12 +7113,12 @@ func (s *NotificationGetGroupedNotifications_ReplyNotification) UnmarshalJSONAt(
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -6938,6 +7140,7 @@ func (s *NotificationGetGroupedNotifications_ReplyNotification) UnmarshalJSONAt(
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -7029,19 +7232,17 @@ func (s *NotificationGetGroupedNotifications_RepostGroup) UnmarshalCBORAt(data [
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -7113,6 +7314,15 @@ func (s *NotificationGetGroupedNotifications_RepostGroup) MarshalJSON() ([]byte,
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_RepostGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_RepostGroup) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -7181,12 +7391,12 @@ func (s *NotificationGetGroupedNotifications_RepostGroup) UnmarshalJSONAt(data [
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -7230,6 +7440,7 @@ func (s *NotificationGetGroupedNotifications_RepostGroup) UnmarshalJSONAt(data [
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -7254,7 +7465,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_RepostItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_RepostItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -7300,19 +7511,17 @@ func (s *NotificationGetGroupedNotifications_RepostItem) UnmarshalCBORAt(data []
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -7353,7 +7562,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_RepostItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *NotificationGetGroupedNotifications_RepostItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_RepostItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -7407,12 +7625,12 @@ func (s *NotificationGetGroupedNotifications_RepostItem) UnmarshalJSONAt(data []
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -7429,6 +7647,7 @@ func (s *NotificationGetGroupedNotifications_RepostItem) UnmarshalJSONAt(data []
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -7527,19 +7746,17 @@ func (s *NotificationGetGroupedNotifications_RepostViaRepostGroup) UnmarshalCBOR
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -7626,6 +7843,15 @@ func (s *NotificationGetGroupedNotifications_RepostViaRepostGroup) MarshalJSON()
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_RepostViaRepostGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_RepostViaRepostGroup) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -7700,12 +7926,12 @@ func (s *NotificationGetGroupedNotifications_RepostViaRepostGroup) UnmarshalJSON
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -7754,6 +7980,7 @@ func (s *NotificationGetGroupedNotifications_RepostViaRepostGroup) UnmarshalJSON
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -7778,7 +8005,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_RepostViaRepostItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_RepostViaRepostItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -7824,19 +8051,17 @@ func (s *NotificationGetGroupedNotifications_RepostViaRepostItem) UnmarshalCBORA
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -7877,7 +8102,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_RepostViaRepostItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *NotificationGetGroupedNotifications_RepostViaRepostItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_RepostViaRepostItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -7931,12 +8165,12 @@ func (s *NotificationGetGroupedNotifications_RepostViaRepostItem) UnmarshalJSONA
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -7953,6 +8187,7 @@ func (s *NotificationGetGroupedNotifications_RepostViaRepostItem) UnmarshalJSONA
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -7979,7 +8214,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_StarterPackJoinedNotification) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_StarterPackJoinedNotification) AppendCBOR(buf []byte) ([]byte, error) {
@@ -8030,19 +8265,17 @@ func (s *NotificationGetGroupedNotifications_StarterPackJoinedNotification) Unma
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -8099,6 +8332,15 @@ var (
 
 func (s *NotificationGetGroupedNotifications_StarterPackJoinedNotification) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *NotificationGetGroupedNotifications_StarterPackJoinedNotification) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_StarterPackJoinedNotification) AppendJSON(buf []byte) ([]byte, error) {
@@ -8158,12 +8400,12 @@ func (s *NotificationGetGroupedNotifications_StarterPackJoinedNotification) Unma
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -8185,6 +8427,7 @@ func (s *NotificationGetGroupedNotifications_StarterPackJoinedNotification) Unma
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -8209,7 +8452,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_SubscribedPostGroup) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_SubscribedPostGroup) AppendCBOR(buf []byte) ([]byte, error) {
@@ -8269,19 +8512,17 @@ func (s *NotificationGetGroupedNotifications_SubscribedPostGroup) UnmarshalCBORA
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -8336,6 +8577,15 @@ var (
 
 func (s *NotificationGetGroupedNotifications_SubscribedPostGroup) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *NotificationGetGroupedNotifications_SubscribedPostGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_SubscribedPostGroup) AppendJSON(buf []byte) ([]byte, error) {
@@ -8400,12 +8650,12 @@ func (s *NotificationGetGroupedNotifications_SubscribedPostGroup) UnmarshalJSONA
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -8444,6 +8694,7 @@ func (s *NotificationGetGroupedNotifications_SubscribedPostGroup) UnmarshalJSONA
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -8535,19 +8786,17 @@ func (s *NotificationGetGroupedNotifications_SubscribedPostItem) UnmarshalCBORAt
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -8627,6 +8876,15 @@ func (s *NotificationGetGroupedNotifications_SubscribedPostItem) MarshalJSON() (
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *NotificationGetGroupedNotifications_SubscribedPostItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *NotificationGetGroupedNotifications_SubscribedPostItem) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -8692,12 +8950,12 @@ func (s *NotificationGetGroupedNotifications_SubscribedPostItem) UnmarshalJSONAt
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -8733,6 +8991,7 @@ func (s *NotificationGetGroupedNotifications_SubscribedPostItem) UnmarshalJSONAt
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -8757,7 +9016,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_UnverifiedNotification) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_UnverifiedNotification) AppendCBOR(buf []byte) ([]byte, error) {
@@ -8803,19 +9062,17 @@ func (s *NotificationGetGroupedNotifications_UnverifiedNotification) UnmarshalCB
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -8856,7 +9113,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_UnverifiedNotification) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *NotificationGetGroupedNotifications_UnverifiedNotification) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_UnverifiedNotification) AppendJSON(buf []byte) ([]byte, error) {
@@ -8910,12 +9176,12 @@ func (s *NotificationGetGroupedNotifications_UnverifiedNotification) UnmarshalJS
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -8932,6 +9198,7 @@ func (s *NotificationGetGroupedNotifications_UnverifiedNotification) UnmarshalJS
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -8956,7 +9223,7 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_VerifiedNotification) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *NotificationGetGroupedNotifications_VerifiedNotification) AppendCBOR(buf []byte) ([]byte, error) {
@@ -9002,19 +9269,17 @@ func (s *NotificationGetGroupedNotifications_VerifiedNotification) UnmarshalCBOR
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -9055,7 +9320,16 @@ var (
 )
 
 func (s *NotificationGetGroupedNotifications_VerifiedNotification) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *NotificationGetGroupedNotifications_VerifiedNotification) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *NotificationGetGroupedNotifications_VerifiedNotification) AppendJSON(buf []byte) ([]byte, error) {
@@ -9109,12 +9383,12 @@ func (s *NotificationGetGroupedNotifications_VerifiedNotification) UnmarshalJSON
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -9131,6 +9405,7 @@ func (s *NotificationGetGroupedNotifications_VerifiedNotification) UnmarshalJSON
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)

@@ -8,7 +8,7 @@ import (
 	"github.com/jcalabro/atmos/lexicon"
 )
 
-func validateInteger(p *path, f *lexicon.Field, val any, errs *[]*ValidationError) {
+func validateInteger(p path, f *lexicon.Field, val any, errs *[]*ValidationError) {
 	var n int64
 	switch v := val.(type) {
 	case int64:

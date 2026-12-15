@@ -29,39 +29,44 @@ func (m multiError) Error() string {
 	return b.String()
 }
 
-// path tracks the current location in the data tree via a linked list.
-// Nodes live on the stack during recursion; String() is only called on error.
-type path struct {
-	parent *path
-	seg    string // ".fieldName" or "[0]"
+// pathSeg represents one step in a validation path: either a named field
+// (idx < 0) or an array element index (idx >= 0). Segments live in a
+// stack-backed slice during traversal and are only formatted on error.
+type pathSeg struct {
+	name string
+	idx  int
 }
 
-func (p *path) field(name string) *path {
-	return &path{parent: p, seg: "." + name}
+type path []pathSeg
+
+func (p path) field(name string) path {
+	return append(p, pathSeg{name: name, idx: -1})
 }
 
-func (p *path) index(i int) *path {
-	return &path{parent: p, seg: "[" + strconv.Itoa(i) + "]"}
+func (p path) index(i int) path {
+	return append(p, pathSeg{idx: i})
 }
 
 func (p *path) String() string {
-	if p == nil {
+	if p == nil || len(*p) == 0 {
 		return ""
 	}
-	// Count segments.
-	n := 0
-	for cur := p; cur != nil; cur = cur.parent {
-		n++
+	var b strings.Builder
+	for i, seg := range *p {
+		if seg.idx >= 0 {
+			b.WriteByte('[')
+			b.WriteString(strconv.Itoa(seg.idx))
+			b.WriteByte(']')
+		} else {
+			if i > 0 {
+				b.WriteByte('.')
+			}
+			b.WriteString(seg.name)
+		}
 	}
-	segs := make([]string, n)
-	i := n - 1
-	for cur := p; cur != nil; cur = cur.parent {
-		segs[i] = cur.seg
-		i--
-	}
-	return strings.Join(segs, "")
+	return b.String()
 }
 
-func addErr(errs *[]*ValidationError, p *path, msg string) {
+func addErr(errs *[]*ValidationError, p path, msg string) {
 	*errs = append(*errs, &ValidationError{Path: p.String(), Message: msg})
 }

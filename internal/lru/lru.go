@@ -12,7 +12,6 @@
 package lru
 
 import (
-	"container/list"
 	"sync"
 	"time"
 )
@@ -23,13 +22,16 @@ type Cache[K comparable, V any] struct {
 	mu       sync.Mutex
 	capacity int
 	ttl      time.Duration
-	items    map[K]*list.Element
-	order    *list.List // front = most recent, back = least recent
+	items    map[K]*entry[K, V]
+	root     entry[K, V] // circular doubly-linked list sentinel: root.next = MRU, root.prev = LRU
+	free     *entry[K, V]
 	now      func() time.Time
 }
 
-// entry is the value stored in each list element.
+// entry is a node in the intrusive LRU doubly-linked list.
 type entry[K comparable, V any] struct {
+	prev    *entry[K, V]
+	next    *entry[K, V]
 	key     K
 	val     V
 	expires time.Time // zero = never expires
@@ -42,13 +44,15 @@ func New[K comparable, V any](capacity int, ttl time.Duration) *Cache[K, V] {
 	if capacity < 1 {
 		capacity = 1
 	}
-	return &Cache[K, V]{
+	c := &Cache[K, V]{
 		capacity: capacity,
 		ttl:      ttl,
-		items:    make(map[K]*list.Element),
-		order:    list.New(),
+		items:    make(map[K]*entry[K, V], min(capacity, 256)),
 		now:      time.Now,
 	}
+	c.root.next = &c.root
+	c.root.prev = &c.root
+	return c
 }
 
 // Capacity returns the configured capacity. Pinned entries can push
@@ -61,30 +65,31 @@ func (c *Cache[K, V]) Capacity() int {
 // any soft-overflow caused by pinning.
 func (c *Cache[K, V]) Len() int {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.items)
+	n := len(c.items)
+	c.mu.Unlock()
+	return n
 }
 
 // Get returns the cached value and true on hit, or zero and false on
 // miss or expiry. A hit promotes the entry to most-recently-used.
 func (c *Cache[K, V]) Get(key K) (V, bool) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.getLocked(key)
+	v, ok := c.getLocked(key)
+	c.mu.Unlock()
+	return v, ok
 }
 
 func (c *Cache[K, V]) getLocked(key K) (V, bool) {
 	var zero V
-	el, ok := c.items[key]
+	e, ok := c.items[key]
 	if !ok {
 		return zero, false
 	}
-	e := entryOf[K, V](el)
-	if c.expired(e) {
-		c.removeLocked(el)
+	if c.ttl != 0 && c.now().After(e.expires) {
+		c.removeLocked(e)
 		return zero, false
 	}
-	c.order.MoveToFront(el)
+	c.moveToFront(e)
 	return e.val, true
 }
 
@@ -96,24 +101,20 @@ func (c *Cache[K, V]) getLocked(key K) (V, bool) {
 // does not change the pin count.
 func (c *Cache[K, V]) Set(key K, val V) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 
-	if el, ok := c.items[key]; ok {
-		e := entryOf[K, V](el)
+	if e, ok := c.items[key]; ok {
 		e.val = val
 		e.expires = c.expiryLocked()
-		c.order.MoveToFront(el)
+		c.moveToFront(e)
+		c.mu.Unlock()
 		return
 	}
 
-	e := &entry[K, V]{
-		key:     key,
-		val:     val,
-		expires: c.expiryLocked(),
-	}
-	el := c.order.PushFront(e)
-	c.items[key] = el
+	e := c.allocEntry(key, val, c.expiryLocked(), 0)
+	c.pushFront(e)
+	c.items[key] = e
 	c.evictLocked()
+	c.mu.Unlock()
 }
 
 // GetOrAdd returns the existing entry for key, or creates one by
@@ -129,13 +130,9 @@ func (c *Cache[K, V]) GetOrAdd(key K, factory func() V) (V, bool) {
 		return v, true
 	}
 	v := factory()
-	e := &entry[K, V]{
-		key:     key,
-		val:     v,
-		expires: c.expiryLocked(),
-	}
-	el := c.order.PushFront(e)
-	c.items[key] = el
+	e := c.allocEntry(key, v, c.expiryLocked(), 0)
+	c.pushFront(e)
+	c.items[key] = e
 	c.evictLocked()
 	return v, false
 }
@@ -149,19 +146,21 @@ func (c *Cache[K, V]) GetOrAdd(key K, factory func() V) (V, bool) {
 // orthogonal signal.
 func (c *Cache[K, V]) Pin(key K) (V, bool) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	var zero V
-	el, ok := c.items[key]
+	e, ok := c.items[key]
 	if !ok {
+		c.mu.Unlock()
 		return zero, false
 	}
-	e := entryOf[K, V](el)
-	if c.expired(e) {
-		c.removeLocked(el)
+	if c.ttl != 0 && c.now().After(e.expires) {
+		c.removeLocked(e)
+		c.mu.Unlock()
 		return zero, false
 	}
 	e.refs++
-	return e.val, true
+	v := e.val
+	c.mu.Unlock()
+	return v, true
 }
 
 // PinOrAdd is GetOrAdd combined with Pin: returns (value, true) on hit
@@ -171,24 +170,18 @@ func (c *Cache[K, V]) PinOrAdd(key K, factory func() V) (V, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if el, ok := c.items[key]; ok {
-		e := entryOf[K, V](el)
-		if !c.expired(e) {
-			c.order.MoveToFront(el)
+	if e, ok := c.items[key]; ok {
+		if c.ttl == 0 || !c.now().After(e.expires) {
+			c.moveToFront(e)
 			e.refs++
 			return e.val, true
 		}
-		c.removeLocked(el)
+		c.removeLocked(e)
 	}
 	v := factory()
-	e := &entry[K, V]{
-		key:     key,
-		val:     v,
-		expires: c.expiryLocked(),
-		refs:    1,
-	}
-	el := c.order.PushFront(e)
-	c.items[key] = el
+	e := c.allocEntry(key, v, c.expiryLocked(), 1)
+	c.pushFront(e)
+	c.items[key] = e
 	c.evictLocked()
 	return v, false
 }
@@ -198,18 +191,19 @@ func (c *Cache[K, V]) PinOrAdd(key K, factory func() V) (V, bool) {
 // state and Pin/Unpin pairing is the caller's responsibility.
 func (c *Cache[K, V]) Unpin(key K) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	el, ok := c.items[key]
+	e, ok := c.items[key]
 	if !ok {
+		c.mu.Unlock()
 		// Entry was evicted while pinned? Impossible: eviction skips
 		// pinned entries. If we get here it's a Pin/Unpin mismatch.
 		panic("lru: Unpin of unknown key")
 	}
-	e := entryOf[K, V](el)
 	if e.refs <= 0 {
+		c.mu.Unlock()
 		panic("lru: Unpin without matching Pin")
 	}
 	e.refs--
+	c.mu.Unlock()
 }
 
 // Delete removes the entry for key, if present. Pinned entries can be
@@ -218,18 +212,58 @@ func (c *Cache[K, V]) Unpin(key K) {
 // This makes Delete a hard remove, not a soft one.
 func (c *Cache[K, V]) Delete(key K) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if el, ok := c.items[key]; ok {
-		c.removeLocked(el)
+	if e, ok := c.items[key]; ok {
+		c.removeLocked(e)
 	}
+	c.mu.Unlock()
 }
 
 // SetNow overrides the wall clock used for TTL evaluation. For
 // deterministic tests; not safe to call concurrently with Get/Set.
 func (c *Cache[K, V]) SetNow(fn func() time.Time) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.now = fn
+	c.mu.Unlock()
+}
+
+func (c *Cache[K, V]) allocEntry(key K, val V, expires time.Time, refs int) *entry[K, V] {
+	if e := c.free; e != nil {
+		c.free = nil
+		e.key = key
+		e.val = val
+		e.expires = expires
+		e.refs = refs
+		return e
+	}
+	return &entry[K, V]{
+		key:     key,
+		val:     val,
+		expires: expires,
+		refs:    refs,
+	}
+}
+
+func (c *Cache[K, V]) pushFront(e *entry[K, V]) {
+	first := c.root.next
+	e.prev = &c.root
+	e.next = first
+	first.prev = e
+	c.root.next = e
+}
+
+func (c *Cache[K, V]) moveToFront(e *entry[K, V]) {
+	if c.root.next == e {
+		return
+	}
+	// Unlink e.
+	e.prev.next = e.next
+	e.next.prev = e.prev
+	// Insert after root.
+	first := c.root.next
+	e.prev = &c.root
+	e.next = first
+	first.prev = e
+	c.root.next = e
 }
 
 // evictLocked drops oldest unpinned entries until size is at or below
@@ -238,11 +272,10 @@ func (c *Cache[K, V]) SetNow(fn func() time.Time) {
 func (c *Cache[K, V]) evictLocked() {
 	for len(c.items) > c.capacity {
 		// Walk back→front, evict first unpinned candidate.
-		var victim *list.Element
-		for el := c.order.Back(); el != nil; el = el.Prev() {
-			e := entryOf[K, V](el)
+		var victim *entry[K, V]
+		for e := c.root.prev; e != &c.root; e = e.prev {
 			if e.refs == 0 {
-				victim = el
+				victim = e
 				break
 			}
 		}
@@ -254,31 +287,17 @@ func (c *Cache[K, V]) evictLocked() {
 	}
 }
 
-// removeLocked drops el from both the order list and the items map.
-func (c *Cache[K, V]) removeLocked(el *list.Element) {
-	delete(c.items, entryOf[K, V](el).key)
-	c.order.Remove(el)
-}
-
-// entryOf extracts the typed entry from a list element. Cache is the
-// sole writer of the underlying list, so a wrong-typed value indicates
-// memory corruption; the explicit panic gives a useful error if that
-// invariant is ever violated.
-func entryOf[K comparable, V any](el *list.Element) *entry[K, V] {
-	e, ok := el.Value.(*entry[K, V])
-	if !ok {
-		panic("lru: corrupt list element")
+// removeLocked drops e from both the order list and the items map.
+func (c *Cache[K, V]) removeLocked(e *entry[K, V]) {
+	delete(c.items, e.key)
+	e.prev.next = e.next
+	e.next.prev = e.prev
+	var zeroK K
+	var zeroV V
+	*e = entry[K, V]{key: zeroK, val: zeroV}
+	if c.free == nil {
+		c.free = e
 	}
-	return e
-}
-
-// expired reports whether e has passed its TTL. Always false when
-// TTL is disabled (ttl == 0).
-func (c *Cache[K, V]) expired(e *entry[K, V]) bool {
-	if c.ttl == 0 {
-		return false
-	}
-	return c.now().After(e.expires)
 }
 
 // expiryLocked computes the expiry timestamp for a fresh entry, or

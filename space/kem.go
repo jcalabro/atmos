@@ -16,11 +16,7 @@ func EncapsulateMACKey(recipientPub *crypto.P256PublicKey) (keyShareDIDKey strin
 	if recipientPub == nil {
 		return "", secret, fmt.Errorf("%w: nil recipient key", ErrInvalidKEMKey)
 	}
-	ecdhPub, err := recipientPub.ECDH()
-	if err != nil {
-		return "", secret, fmt.Errorf("%w: %w", ErrInvalidKEMKey, err)
-	}
-	pkR, err := hpke.NewDHKEMPublicKey(ecdhPub)
+	pkR, err := recipientPub.HPKEPublicKey()
 	if err != nil {
 		return "", secret, fmt.Errorf("%w: %w", ErrInvalidKEMKey, err)
 	}
@@ -28,7 +24,7 @@ func EncapsulateMACKey(recipientPub *crypto.P256PublicKey) (keyShareDIDKey strin
 	if err != nil {
 		return "", secret, fmt.Errorf("%w: %w", ErrInvalidKEMKey, err)
 	}
-	ephPub, err := crypto.ParsePublicUncompressedP256(enc)
+	keyShareDIDKey, err = crypto.FormatP256DIDKeyUncompressed(enc)
 	if err != nil {
 		return "", secret, fmt.Errorf("%w: %w", ErrInvalidKEMKey, err)
 	}
@@ -37,7 +33,7 @@ func EncapsulateMACKey(recipientPub *crypto.P256PublicKey) (keyShareDIDKey strin
 		return "", secret, err
 	}
 	copy(secret[:], raw)
-	return ephPub.DIDKey(), secret, nil
+	return keyShareDIDKey, secret, nil
 }
 
 // DecapsulateMACKey derives the 32-byte shared MAC secret from the recipient's
@@ -46,19 +42,15 @@ func DecapsulateMACKey(recipientPriv *crypto.P256PrivateKey, keyShareDIDKey stri
 	if recipientPriv == nil {
 		return secret, fmt.Errorf("%w: nil recipient private key", ErrInvalidKEMKey)
 	}
-	ephPub, err := crypto.ParseP256DIDKey(keyShareDIDKey)
+	enc, err := crypto.DecompressP256DIDKey(keyShareDIDKey)
 	if err != nil {
 		return secret, fmt.Errorf("%w: %w", ErrInvalidSpaceMAC, err)
 	}
-	ecdhPriv, err := recipientPriv.ECDH()
+	skR, err := recipientPriv.HPKEPrivateKey()
 	if err != nil {
 		return secret, fmt.Errorf("%w: %w", ErrInvalidKEMKey, err)
 	}
-	skR, err := hpke.NewDHKEMPrivateKey(ecdhPriv)
-	if err != nil {
-		return secret, fmt.Errorf("%w: %w", ErrInvalidKEMKey, err)
-	}
-	recip, err := hpke.NewRecipient(ephPub.UncompressedBytes(), skR, hpke.HKDFSHA256(), hpke.ExportOnly(), hpkeInfo)
+	recip, err := hpke.NewRecipient(enc[:], skR, hpke.HKDFSHA256(), hpke.ExportOnly(), hpkeInfo)
 	if err != nil {
 		return secret, fmt.Errorf("%w: %w", ErrInvalidSpaceMAC, err)
 	}

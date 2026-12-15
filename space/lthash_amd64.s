@@ -1,0 +1,103 @@
+//go:build amd64
+
+#include "textflag.h"
+
+// func ltHashAdd2048(dst, src *[2048]byte)
+// Adds 1024 little-endian uint16 lanes modulo 2^16 in place using SSE2 PADDW.
+TEXT ·ltHashAdd2048(SB), NOSPLIT, $0-16
+	MOVQ dst+0(FP), DI
+	MOVQ src+8(FP), SI
+	MOVQ $16, CX
+
+add_loop:
+	MOVOU 0(DI), X0
+	MOVOU 16(DI), X1
+	MOVOU 32(DI), X2
+	MOVOU 48(DI), X3
+	MOVOU 64(DI), X4
+	MOVOU 80(DI), X5
+	MOVOU 96(DI), X6
+	MOVOU 112(DI), X7
+
+	MOVOU 0(SI), X8
+	MOVOU 16(SI), X9
+	MOVOU 32(SI), X10
+	MOVOU 48(SI), X11
+	MOVOU 64(SI), X12
+	MOVOU 80(SI), X13
+	MOVOU 96(SI), X14
+	MOVOU 112(SI), X15
+
+	PADDW X8, X0
+	PADDW X9, X1
+	PADDW X10, X2
+	PADDW X11, X3
+	PADDW X12, X4
+	PADDW X13, X5
+	PADDW X14, X6
+	PADDW X15, X7
+
+	MOVOU X0, 0(DI)
+	MOVOU X1, 16(DI)
+	MOVOU X2, 32(DI)
+	MOVOU X3, 48(DI)
+	MOVOU X4, 64(DI)
+	MOVOU X5, 80(DI)
+	MOVOU X6, 96(DI)
+	MOVOU X7, 112(DI)
+
+	ADDQ $128, DI
+	ADDQ $128, SI
+	DECQ CX
+	JNZ  add_loop
+	RET
+
+// func ltHashSub2048(dst, src *[2048]byte)
+// Subtracts 1024 little-endian uint16 lanes modulo 2^16 in place using SSE2 PSUBW.
+TEXT ·ltHashSub2048(SB), NOSPLIT, $0-16
+	MOVQ dst+0(FP), DI
+	MOVQ src+8(FP), SI
+	MOVQ $16, CX
+
+sub_loop:
+	MOVOU 0(DI), X0
+	MOVOU 16(DI), X1
+	MOVOU 32(DI), X2
+	MOVOU 48(DI), X3
+	MOVOU 64(DI), X4
+	MOVOU 80(DI), X5
+	MOVOU 96(DI), X6
+	MOVOU 112(DI), X7
+
+	MOVOU 0(SI), X8
+	MOVOU 16(SI), X9
+	MOVOU 32(SI), X10
+	MOVOU 48(SI), X11
+	MOVOU 64(SI), X12
+	MOVOU 80(SI), X13
+	MOVOU 96(SI), X14
+	MOVOU 112(SI), X15
+
+	PSUBW X8, X0
+	PSUBW X9, X1
+	PSUBW X10, X2
+	PSUBW X11, X3
+	PSUBW X12, X4
+	PSUBW X13, X5
+	PSUBW X14, X6
+	PSUBW X15, X7
+
+	MOVOU X0, 0(DI)
+	MOVOU X1, 16(DI)
+	MOVOU X2, 32(DI)
+	MOVOU X3, 48(DI)
+	MOVOU X4, 64(DI)
+	MOVOU X5, 80(DI)
+	MOVOU X6, 96(DI)
+	MOVOU X7, 112(DI)
+
+	ADDQ $128, DI
+	ADDQ $128, SI
+	DECQ CX
+	JNZ  sub_loop
+	RET

@@ -19,42 +19,44 @@ func ParseSpaceRef(raw string) (SpaceRef, error) {
 	if !strings.HasPrefix(raw, spaceURIPrefix) {
 		return "", syntaxErr("SpaceRef", raw, "must start with \"at:space/\"")
 	}
-	for i := len(spaceURIPrefix); i < len(raw); i++ {
-		if raw[i] == '?' || raw[i] == '#' {
-			return "", syntaxErr("SpaceRef", raw, "query and fragment not allowed")
-		}
-	}
 
 	rest := raw[len(spaceURIPrefix):]
+	fail := func(reason string) (SpaceRef, error) {
+		if hasQueryOrFragment(rest) {
+			return "", syntaxErr("SpaceRef", raw, "query and fragment not allowed")
+		}
+		return "", syntaxErr("SpaceRef", raw, reason)
+	}
+
 	s1 := strings.IndexByte(rest, '/')
 	if s1 <= 0 {
-		return "", syntaxErr("SpaceRef", raw, "missing spaceType and skey segments")
+		return fail("missing spaceType and skey segments")
 	}
 	spaceDID := rest[:s1]
 	afterDID := rest[s1+1:]
 
 	s2 := strings.IndexByte(afterDID, '/')
 	if s2 <= 0 {
-		return "", syntaxErr("SpaceRef", raw, "missing skey segment")
+		return fail("missing skey segment")
 	}
 	spaceType := afterDID[:s2]
 	skey := afterDID[s2+1:]
 
 	if len(skey) == 0 {
-		return "", syntaxErr("SpaceRef", raw, "trailing slash without skey")
+		return fail("trailing slash without skey")
 	}
 	if strings.IndexByte(skey, '/') >= 0 {
-		return "", syntaxErr("SpaceRef", raw, "expected exactly 3 segments after \"at:space/\"")
+		return fail("expected exactly 3 segments after \"at:space/\"")
 	}
 
 	if _, err := ParseDID(spaceDID); err != nil {
-		return "", syntaxErr("SpaceRef", raw, "invalid spaceDid: "+err.Error())
+		return fail("invalid spaceDid: " + err.Error())
 	}
 	if _, err := ParseNSID(spaceType); err != nil {
-		return "", syntaxErr("SpaceRef", raw, "invalid spaceType: "+err.Error())
+		return fail("invalid spaceType: " + err.Error())
 	}
 	if _, err := ParseRecordKey(skey); err != nil {
-		return "", syntaxErr("SpaceRef", raw, "invalid skey: "+err.Error())
+		return fail("invalid skey: " + err.Error())
 	}
 
 	return SpaceRef(raw), nil

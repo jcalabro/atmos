@@ -5,6 +5,7 @@ package bsky
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
 	"github.com/jcalabro/atmos/cbor"
@@ -20,6 +21,15 @@ var (
 
 func (s *UnspeccedGetPostThreadOtherV2_Output) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *UnspeccedGetPostThreadOtherV2_Output) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetPostThreadOtherV2_Output) AppendJSON(buf []byte) ([]byte, error) {
@@ -84,12 +94,12 @@ func (s *UnspeccedGetPostThreadOtherV2_Output) UnmarshalJSONAt(data []byte, pos 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -128,6 +138,7 @@ func (s *UnspeccedGetPostThreadOtherV2_Output) UnmarshalJSONAt(data []byte, pos 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -141,7 +152,7 @@ var (
 )
 
 func (s *UnspeccedGetPostThreadOtherV2_Output) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *UnspeccedGetPostThreadOtherV2_Output) AppendCBOR(buf []byte) ([]byte, error) {
@@ -201,19 +212,17 @@ func (s *UnspeccedGetPostThreadOtherV2_Output) UnmarshalCBORAt(data []byte, pos 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -308,6 +317,15 @@ func (u UnspeccedGetPostThreadOtherV2_ThreadItem_Value) MarshalJSON() ([]byte, e
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u UnspeccedGetPostThreadOtherV2_ThreadItem_Value) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u UnspeccedGetPostThreadOtherV2_ThreadItem_Value) AppendJSON(buf []byte) ([]byte, error) {
 	if u.UnspeccedDefs_ThreadItemPost.HasVal() {
 		v := *u.UnspeccedDefs_ThreadItemPost.Val()
@@ -326,25 +344,25 @@ func (u *UnspeccedGetPostThreadOtherV2_ThreadItem_Value) UnmarshalJSON(data []by
 }
 
 func (u *UnspeccedGetPostThreadOtherV2_ThreadItem_Value) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "app.bsky.unspecced.defs#threadItemPost":
 		var v UnspeccedDefs_ThreadItemPost
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.UnspeccedDefs_ThreadItemPost = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -477,19 +495,17 @@ func (s *UnspeccedGetPostThreadOtherV2_ThreadItem) UnmarshalCBORAt(data []byte, 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -551,7 +567,16 @@ var (
 )
 
 func (s *UnspeccedGetPostThreadOtherV2_ThreadItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *UnspeccedGetPostThreadOtherV2_ThreadItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetPostThreadOtherV2_ThreadItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -623,12 +648,12 @@ func (s *UnspeccedGetPostThreadOtherV2_ThreadItem) UnmarshalJSONAt(data []byte, 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -655,6 +680,7 @@ func (s *UnspeccedGetPostThreadOtherV2_ThreadItem) UnmarshalJSONAt(data []byte, 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)

@@ -1,7 +1,6 @@
 package streaming
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -176,17 +175,33 @@ func (e *Event) yieldJetstreamOp(yield func(Operation, error) bool) {
 func (e *Event) yieldCommitOps(yield func(Operation, error) bool) {
 	commit := e.Commit
 
-	// Decode the CAR once for all ops.
-	_, blocks, err := car.ReadAll(bytes.NewReader(commit.Blocks))
+	// Decode and verify all CAR blocks in place without copying block slices.
+	// Keep small commits (<= 16 blocks, covering almost all firehose commits)
+	// on the stack so no map or slice is allocated.
+	var inlineBlocks [16]car.Block
+	var inlineCount int
+	var blockIdx map[cbor.CID][]byte
+
+	_, _, err := car.ReadBlocksNoCopy(commit.Blocks, func(cid cbor.CID, blockData []byte) error {
+		if blockIdx != nil {
+			blockIdx[cid] = blockData
+			return nil
+		}
+		if inlineCount < len(inlineBlocks) {
+			inlineBlocks[inlineCount] = car.Block{CID: cid, Data: blockData}
+			inlineCount++
+			return nil
+		}
+		blockIdx = make(map[cbor.CID][]byte, len(inlineBlocks)*2)
+		for i := range inlineBlocks {
+			blockIdx[inlineBlocks[i].CID] = inlineBlocks[i].Data
+		}
+		blockIdx[cid] = blockData
+		return nil
+	})
 	if err != nil {
 		yield(Operation{}, err)
 		return
-	}
-
-	// Index blocks by CID for fast lookup.
-	blockIdx := make(map[cbor.CID][]byte, len(blocks))
-	for _, b := range blocks {
-		blockIdx[b.CID] = b.Data
 	}
 
 	for _, op := range commit.Ops {
@@ -209,7 +224,16 @@ func (e *Event) yieldCommitOps(yield func(Operation, error) bool) {
 				continue
 			}
 			o.CID = cid
-			o.blockData = blockIdx[cid]
+			if blockIdx != nil {
+				o.blockData = blockIdx[cid]
+			} else {
+				for i := range inlineCount {
+					if inlineBlocks[i].CID == cid {
+						o.blockData = inlineBlocks[i].Data
+						break
+					}
+				}
+			}
 		}
 
 		if !yield(o, nil) {

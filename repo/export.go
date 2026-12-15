@@ -13,44 +13,36 @@ import (
 // ExportCAR exports the repository as a CAR v1 file.
 // Creates a new signed commit using the given private key.
 func (r *Repo) ExportCAR(w io.Writer, key crypto.PrivateKey) error {
-	commit, err := r.Commit(key)
+	commit, commitCID, commitData, err := r.commitAndEncode(key)
 	if err != nil {
 		return err
 	}
 
-	// Retrieve the commit block that Commit() already encoded and stored.
-	commitData, err := encodeCommit(commit)
-	if err != nil {
-		return fmt.Errorf("repo: encoding commit: %w", err)
-	}
-	commitCID := cbor.ComputeCID(cbor.CodecDagCBOR, commitData)
-
-	// TODO: avoid this double-encode by having Commit() return the CID.
-
 	// Collect all blocks: commit + MST nodes + record data.
-	var blocks []car.Block
+	blocks := make([]car.Block, 0, 64)
 	blocks = append(blocks, car.Block{CID: commitCID, Data: commitData})
 
-	// Walk the MST and collect all blocks.
-	seen := make(map[string]bool)
+	// Walk the MST and collect all blocks using value-type CID map keys (zero key allocs).
+	seen := make(map[cbor.CID]struct{}, 64)
 	if err := collectBlocks(r.Store, commit.Data, &blocks, seen, 0); err != nil {
 		return fmt.Errorf("repo: collecting MST blocks: %w", err)
 	}
 
-	return car.WriteAll(w, []cbor.CID{commitCID}, blocks)
+	var roots [1]cbor.CID
+	roots[0] = commitCID
+	return car.WriteAll(w, roots[:], blocks)
 }
 
 // collectBlocks recursively collects MST node blocks and their referenced record blocks.
 // Uses seen to deduplicate blocks. depth bounds recursion against a pathological tree.
-func collectBlocks(store mst.BlockStore, cid cbor.CID, blocks *[]car.Block, seen map[string]bool, depth int) error {
+func collectBlocks(store mst.BlockStore, cid cbor.CID, blocks *[]car.Block, seen map[cbor.CID]struct{}, depth int) error {
 	if depth > mst.MaxDepth {
 		return mst.ErrMaxDepthExceeded
 	}
-	cidKey := string(cid.Bytes())
-	if seen[cidKey] {
+	if _, ok := seen[cid]; ok {
 		return nil
 	}
-	seen[cidKey] = true
+	seen[cid] = struct{}{}
 
 	data, err := store.GetBlock(cid)
 	if err != nil {
@@ -58,9 +50,10 @@ func collectBlocks(store mst.BlockStore, cid cbor.CID, blocks *[]car.Block, seen
 	}
 	*blocks = append(*blocks, car.Block{CID: cid, Data: data})
 
-	// Try to decode as MST node to find child CIDs.
+	// Try to decode as MST node to find child CIDs using a stack EntryData buffer.
 	// Decode failure means this is not an MST node (e.g. a record block); skip children.
-	nd, err := mst.DecodeNodeData(data)
+	var stackEntries [24]mst.EntryData
+	nd, err := mst.DecodeNodeDataInto(data, stackEntries[:0])
 	if err != nil {
 		return nil //nolint:nilerr // expected: non-MST blocks fail to decode
 	}
@@ -74,20 +67,15 @@ func collectBlocks(store mst.BlockStore, cid cbor.CID, blocks *[]car.Block, seen
 
 	// Collect entries.
 	for i := range nd.Entries {
-		// Value CID — record block. A missing record block means the export
-		// would be incomplete; surface it rather than silently emitting a CAR
-		// that omits referenced records (the reference impl throws here too).
 		valCID := nd.Entries[i].Value
-		valKey := string(valCID.Bytes())
-		if !seen[valKey] {
-			seen[valKey] = true
+		if _, ok := seen[valCID]; !ok {
+			seen[valCID] = struct{}{}
 			valData, err := store.GetBlock(valCID)
 			if err != nil {
 				return fmt.Errorf("repo: record block %s referenced by MST is missing: %w", valCID.String(), err)
 			}
 			*blocks = append(*blocks, car.Block{CID: valCID, Data: valData})
 		}
-		// Right subtree.
 		if nd.Entries[i].Right.HasVal() {
 			if err := collectBlocks(store, nd.Entries[i].Right.Val(), blocks, seen, depth+1); err != nil {
 				return err

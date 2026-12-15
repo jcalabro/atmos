@@ -17,14 +17,24 @@ func AppendBool(buf []byte, v bool) []byte {
 
 // AppendUint appends a minimal CBOR unsigned integer (major type 0).
 func AppendUint(buf []byte, v uint64) []byte {
-	return appendHeader(buf, 0, v)
+	if v < 24 {
+		return append(buf, byte(v))
+	}
+	return appendHeaderSlow(buf, 0, v)
 }
 
 // AppendInt appends a CBOR integer (signed). Positive values use major type 0,
 // negative values use major type 1.
 func AppendInt(buf []byte, v int64) []byte {
+	if uint64(v) < 24 {
+		return append(buf, byte(v))
+	}
+	return appendIntSlow(buf, v)
+}
+
+func appendIntSlow(buf []byte, v int64) []byte {
 	if v >= 0 {
-		return appendHeader(buf, 0, uint64(v))
+		return appendHeaderSlow(buf, 0, uint64(v))
 	}
 	return appendHeader(buf, 1, uint64(-1-v))
 }

@@ -37,23 +37,39 @@ type Reader struct {
 
 // NewReader creates a Reader by reading and validating the CAR v1 header.
 func NewReader(r io.Reader) (*Reader, error) {
-	// Read header length varint.
+	header, err := readHeaderFromReader(r)
+	if err != nil {
+		return nil, err
+	}
+	return &Reader{
+		r:      r,
+		header: header,
+	}, nil
+}
+
+func readHeaderFromReader(r io.Reader) (Header, error) {
 	headerLen, err := readUvarintFromReader(r)
 	if err != nil {
-		return nil, fmt.Errorf("car: reading header length: %w", err)
+		return Header{}, fmt.Errorf("car: reading header length: %w", err)
 	}
-
 	if headerLen > MaxBlockSize {
-		return nil, fmt.Errorf("car: header length %d exceeds max size", headerLen)
+		return Header{}, fmt.Errorf("car: header length %d exceeds max size", headerLen)
 	}
 
-	// Read header bytes.
-	headerBuf := make([]byte, headerLen)
+	var stackHeader [128]byte
+	var headerBuf []byte
+	if headerLen <= uint64(len(stackHeader)) {
+		headerBuf = stackHeader[:headerLen]
+	} else {
+		headerBuf = make([]byte, headerLen)
+	}
 	if _, err := io.ReadFull(r, headerBuf); err != nil {
-		return nil, fmt.Errorf("car: reading header: %w", err)
+		return Header{}, fmt.Errorf("car: reading header: %w", err)
 	}
+	return parseHeaderBytes(headerBuf)
+}
 
-	// Decode header directly using CBOR decode helpers (no generic Unmarshal).
+func parseHeaderBytes(headerBuf []byte) (Header, error) {
 	var (
 		roots   []cbor.CID
 		ver     uint64
@@ -63,86 +79,76 @@ func NewReader(r io.Reader) (*Reader, error) {
 
 	count, pos, err := cbor.ReadMapHeader(headerBuf, 0)
 	if err != nil {
-		return nil, fmt.Errorf("car: header: %w", err)
+		return Header{}, fmt.Errorf("car: header: %w", err)
 	}
 
 	for range count {
-		key, newPos, err := cbor.ReadText(headerBuf, pos)
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(headerBuf, pos)
 		if err != nil {
-			return nil, fmt.Errorf("car: header key: %w", err)
+			return Header{}, fmt.Errorf("car: header key: %w", err)
 		}
 		pos = newPos
 
-		switch key {
+		switch string(headerBuf[keyStart:keyEnd]) {
 		case "roots":
 			if hasRoot {
-				return nil, errors.New("car: header has duplicate 'roots' key")
+				return Header{}, errors.New("car: header has duplicate 'roots' key")
 			}
 			hasRoot = true
 			arrLen, newPos, err := cbor.ReadArrayHeader(headerBuf, pos)
 			if err != nil {
-				return nil, fmt.Errorf("car: header roots: %w", err)
+				return Header{}, fmt.Errorf("car: header roots: %w", err)
 			}
 			pos = newPos
-			// Each CID link occupies at least one header byte, so a declared
-			// count larger than the remaining header is impossible. Bounding
-			// here prevents an attacker-controlled count from triggering a
-			// makeslice panic or a multi-gigabyte pre-allocation (C1).
 			if arrLen > uint64(len(headerBuf)-pos) {
-				return nil, fmt.Errorf("car: header declares %d roots but only %d header bytes remain", arrLen, len(headerBuf)-pos)
+				return Header{}, fmt.Errorf("car: header declares %d roots but only %d header bytes remain", arrLen, len(headerBuf)-pos)
 			}
 			roots = make([]cbor.CID, 0, arrLen)
 			for range arrLen {
 				var root cbor.CID
 				root, pos, err = cbor.ReadCIDLink(headerBuf, pos)
 				if err != nil {
-					return nil, fmt.Errorf("car: root %d: %w", len(roots), err)
+					return Header{}, fmt.Errorf("car: root %d: %w", len(roots), err)
 				}
 				roots = append(roots, root)
 			}
 		case "version":
 			if hasVer {
-				return nil, errors.New("car: header has duplicate 'version' key")
+				return Header{}, errors.New("car: header has duplicate 'version' key")
 			}
 			hasVer = true
 			ver, pos, err = cbor.ReadUint(headerBuf, pos)
 			if err != nil {
-				return nil, fmt.Errorf("car: header version: %w", err)
+				return Header{}, fmt.Errorf("car: header version: %w", err)
 			}
 		default:
+			key := string(headerBuf[keyStart:keyEnd])
 			pos, err = cbor.SkipValue(headerBuf, pos)
 			if err != nil {
-				return nil, fmt.Errorf("car: skipping header key %q: %w", key, err)
+				return Header{}, fmt.Errorf("car: skipping header key %q: %w", key, err)
 			}
 		}
 	}
 
-	// Reject trailing bytes after the CBOR header map: a well-formed header
-	// consumes exactly the declared header length. Extra bytes mean a malformed
-	// or smuggled header.
 	if pos != len(headerBuf) {
-		return nil, fmt.Errorf("car: %d trailing bytes after header map", len(headerBuf)-pos)
+		return Header{}, fmt.Errorf("car: %d trailing bytes after header map", len(headerBuf)-pos)
 	}
-
 	if !hasVer {
-		return nil, errors.New("car: header missing 'version'")
+		return Header{}, errors.New("car: header missing 'version'")
 	}
 	if ver != 1 {
-		return nil, fmt.Errorf("car: unsupported version %d, expected 1", ver)
+		return Header{}, fmt.Errorf("car: unsupported version %d, expected 1", ver)
 	}
 	if !hasRoot {
-		return nil, errors.New("car: header missing 'roots'")
+		return Header{}, errors.New("car: header missing 'roots'")
 	}
 	if len(roots) == 0 {
-		return nil, errors.New("car: header 'roots' must be non-empty")
+		return Header{}, errors.New("car: header 'roots' must be non-empty")
 	}
 
-	return &Reader{
-		r: r,
-		header: Header{
-			Version: int(ver),
-			Roots:   roots,
-		},
+	return Header{
+		Version: int(ver),
+		Roots:   roots,
 	}, nil
 }
 
@@ -269,34 +275,72 @@ type Writer struct {
 
 // NewWriter creates a Writer and writes the CAR v1 header.
 func NewWriter(w io.Writer, roots []cbor.CID) (*Writer, error) {
+	if err := writeHeader(w, roots); err != nil {
+		return nil, err
+	}
+	return &Writer{w: w}, nil
+}
+
+func writeHeader(w io.Writer, roots []cbor.CID) error {
+	if bb, ok := w.(*bytes.Buffer); ok {
+		return writeHeaderBuffer(bb, roots)
+	}
 	if len(roots) == 0 {
-		return nil, errors.New("car: roots must be non-empty")
+		return errors.New("car: roots must be non-empty")
 	}
 
-	// Encode header as DAG-CBOR directly (no generic Marshal to avoid allocations).
-	// DAG-CBOR key sort: "roots" (5) before "version" (7).
-	headerBytes := make([]byte, 0, 64+len(roots)*40)
-	headerBytes = cbor.AppendMapHeader(headerBytes, 2)
-	headerBytes = cbor.AppendText(headerBytes, "roots")
-	headerBytes = cbor.AppendArrayHeader(headerBytes, uint64(len(roots)))
-
-	for i := range roots {
-		headerBytes = cbor.AppendCIDLink(headerBytes, &roots[i])
+	// Fast stack path for 1–2 roots (virtually all CAR v1 files).
+	if len(roots) <= 2 {
+		var hdrBuf [112]byte
+		var outBuf [124]byte
+		hdr := appendHeaderCBOR(hdrBuf[:0], roots)
+		out := cbor.AppendUvarint(outBuf[:0], uint64(len(hdr)))
+		out = append(out, hdr...)
+		if _, err := w.Write(out); err != nil {
+			return fmt.Errorf("car: writing header: %w", err)
+		}
+		return nil
 	}
 
-	headerBytes = cbor.AppendText(headerBytes, "version")
-	headerBytes = cbor.AppendUint(headerBytes, 1)
-
-	// Write header length varint + header in one write.
+	headerBytes := appendHeaderCBOR(make([]byte, 0, 24+len(roots)*41), roots)
 	out := make([]byte, 0, 10+len(headerBytes))
 	out = cbor.AppendUvarint(out, uint64(len(headerBytes)))
 	out = append(out, headerBytes...)
-
 	if _, err := w.Write(out); err != nil {
-		return nil, fmt.Errorf("car: writing header: %w", err)
+		return fmt.Errorf("car: writing header: %w", err)
 	}
+	return nil
+}
 
-	return &Writer{w: w}, nil
+func writeHeaderBuffer(bb *bytes.Buffer, roots []cbor.CID) error {
+	if len(roots) == 0 {
+		return errors.New("car: roots must be non-empty")
+	}
+	if len(roots) <= 2 {
+		var hdrBuf [112]byte
+		var lenBuf [10]byte
+		hdr := appendHeaderCBOR(hdrBuf[:0], roots)
+		_, _ = bb.Write(cbor.AppendUvarint(lenBuf[:0], uint64(len(hdr))))
+		_, _ = bb.Write(hdr)
+		return nil
+	}
+	headerBytes := appendHeaderCBOR(make([]byte, 0, 24+len(roots)*41), roots)
+	var lenBuf [10]byte
+	_, _ = bb.Write(cbor.AppendUvarint(lenBuf[:0], uint64(len(headerBytes))))
+	_, _ = bb.Write(headerBytes)
+	return nil
+}
+
+func appendHeaderCBOR(buf []byte, roots []cbor.CID) []byte {
+	// DAG-CBOR key sort: "roots" (5) before "version" (7).
+	buf = cbor.AppendMapHeader(buf, 2)
+	buf = cbor.AppendText(buf, "roots")
+	buf = cbor.AppendArrayHeader(buf, uint64(len(roots)))
+	for i := range roots {
+		buf = cbor.AppendCIDLink(buf, &roots[i])
+	}
+	buf = cbor.AppendText(buf, "version")
+	return cbor.AppendUint(buf, 1)
 }
 
 // WriteBlock writes a single block (CID + data) to the CAR file.
@@ -411,43 +455,243 @@ func writeUvarint(w io.Writer, v uint64) error {
 	return err
 }
 
+// readUvarintFromSlice parses a minimal unsigned varint (<= 9 bytes) at data[pos:],
+// matching readUvarint's exact framing and error semantics.
+func readUvarintFromSlice(data []byte, pos int) (uint64, int, error) {
+	if pos >= len(data) {
+		return 0, pos, io.EOF
+	}
+	// Fast single-byte varint (< 128).
+	if data[pos] < 0x80 {
+		return uint64(data[pos]), pos + 1, nil
+	}
+	var x uint64
+	var s uint
+	for i := range maxVarintLen {
+		if pos+i >= len(data) {
+			return 0, 0, errVarintTruncated
+		}
+		b := data[pos+i]
+		if b < 0x80 {
+			if i > 0 && b == 0 {
+				return 0, 0, errors.New("car: non-minimal varint encoding")
+			}
+			return x | uint64(b)<<s, pos + i + 1, nil
+		}
+		x |= uint64(b&0x7F) << s
+		s += 7
+	}
+	return 0, 0, errors.New("car: varint too long")
+}
+
+func parseBlocksFromSlice(data []byte, pos int, fn func(cbor.CID, []byte) error) (int, error) {
+	count := 0
+	for pos < len(data) {
+		blockLen, nextPos, err := readUvarintFromSlice(data, pos)
+		if err != nil {
+			return 0, fmt.Errorf("car: reading block length: %w", err)
+		}
+		pos = nextPos
+		if blockLen == 0 {
+			return 0, errors.New("car: zero-length block")
+		}
+		if blockLen > MaxBlockSize {
+			return 0, fmt.Errorf("car: block length %d exceeds max size", blockLen)
+		}
+		if uint64(len(data)-pos) < blockLen {
+			return 0, errVarintTruncated
+		}
+		end := pos + int(blockLen)
+		blockBuf := data[pos:end]
+		pos = end
+
+		cid, cidLen, err := cbor.ParseCIDPrefix(blockBuf)
+		if err != nil {
+			return 0, fmt.Errorf("car: parsing block CID: %w", err)
+		}
+		blockData := blockBuf[cidLen:len(blockBuf):len(blockBuf)]
+		expected := cbor.ComputeCID(cid.Codec(), blockData)
+		if !expected.Equal(cid) {
+			return 0, fmt.Errorf("car: block CID mismatch: claimed %s, computed %s", cid.String(), expected.String())
+		}
+		count++
+		if fn != nil {
+			if err := fn(cid, blockData); err != nil {
+				return 0, err
+			}
+		}
+	}
+	return count, nil
+}
+
+// ReadBlocksNoCopy parses a CAR v1 byte slice in place without copying block
+// payloads. Each verified block's 3-index slice data[start:end:end] is passed
+// to fn, so callers MUST NOT mutate data while any retained block slice is live.
+func ReadBlocksNoCopy(data []byte, fn func(cid cbor.CID, blockData []byte) error) (Header, int, error) {
+	headerLen, pos, err := readUvarintFromSlice(data, 0)
+	if err != nil {
+		return Header{}, 0, fmt.Errorf("car: reading header length: %w", err)
+	}
+	if headerLen > MaxBlockSize {
+		return Header{}, 0, fmt.Errorf("car: header length %d exceeds max size", headerLen)
+	}
+	if uint64(len(data)-pos) < headerLen {
+		return Header{}, 0, fmt.Errorf("car: reading header: %w", io.ErrUnexpectedEOF)
+	}
+	hdrEnd := pos + int(headerLen)
+	header, err := parseHeaderBytes(data[pos:hdrEnd])
+	if err != nil {
+		return Header{}, 0, err
+	}
+	count, err := parseBlocksFromSlice(data, hdrEnd, fn)
+	if err != nil {
+		return Header{}, 0, err
+	}
+	return header, count, nil
+}
+
+// ReadBlocksStream reads all blocks from a CAR v1 reader, invoking fn for each
+// verified block without allocating an intermediate []Block slice. Each block
+// slice passed to fn has cap == len so appending to it never overwrites
+// adjacent blocks in the backing slab.
+func ReadBlocksStream(r io.Reader, fn func(cid cbor.CID, blockData []byte) error) (Header, int, error) {
+	header, err := readHeaderFromReader(r)
+	if err != nil {
+		return Header{}, 0, err
+	}
+
+	// Fast single-slab path when the reader knows its exact remaining byte length
+	// (e.g. *bytes.Reader, *bytes.Buffer, *strings.Reader).
+	if sr, ok := r.(interface{ Len() int }); ok {
+		rem := sr.Len()
+		if rem == 0 {
+			return header, 0, nil
+		}
+		if rem > 0 && uint64(rem) <= MaxBlockSize*32 {
+			slab := make([]byte, rem)
+			if _, err := io.ReadFull(r, slab); err != nil {
+				return Header{}, 0, fmt.Errorf("car: reading blocks: %w", err)
+			}
+			count, err := parseBlocksFromSlice(slab, 0, fn)
+			if err != nil {
+				return Header{}, 0, err
+			}
+			return header, count, nil
+		}
+	}
+
+	var byteReader io.ByteReader
+	var adapter byteReaderAdapter
+	if br, ok := r.(io.ByteReader); ok {
+		byteReader = br
+	} else {
+		adapter.r = r
+		byteReader = &adapter
+	}
+
+	count := 0
+	var slab []byte
+	nextSlabCap := 4096
+	for {
+		blockLen, err := readUvarint(byteReader)
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return Header{}, 0, fmt.Errorf("car: reading block length: %w", err)
+		}
+		if blockLen == 0 {
+			return Header{}, 0, errors.New("car: zero-length block")
+		}
+		if blockLen > MaxBlockSize {
+			return Header{}, 0, fmt.Errorf("car: block length %d exceeds max size", blockLen)
+		}
+
+		n := int(blockLen)
+		var buf []byte
+		if n <= 16384 {
+			if len(slab) < n {
+				c := max(nextSlabCap, n)
+				slab = make([]byte, c)
+				nextSlabCap = min(c*2, 32768)
+			}
+			buf = slab[:n:n]
+			slab = slab[n:]
+		} else {
+			buf = make([]byte, n)
+		}
+
+		if _, err := io.ReadFull(r, buf); err != nil {
+			if errors.Is(err, io.EOF) {
+				return Header{}, 0, errVarintTruncated
+			}
+			return Header{}, 0, fmt.Errorf("car: reading block: %w", err)
+		}
+
+		cid, cidLen, err := cbor.ParseCIDPrefix(buf)
+		if err != nil {
+			return Header{}, 0, fmt.Errorf("car: parsing block CID: %w", err)
+		}
+		data := buf[cidLen:n:n]
+		expected := cbor.ComputeCID(cid.Codec(), data)
+		if !expected.Equal(cid) {
+			return Header{}, 0, fmt.Errorf("car: block CID mismatch: claimed %s, computed %s", cid.String(), expected.String())
+		}
+		count++
+		if fn != nil {
+			if err := fn(cid, data); err != nil {
+				return Header{}, 0, err
+			}
+		}
+	}
+
+	return header, count, nil
+}
+
 // ReadAll reads all blocks from a CAR v1 reader into memory.
 func ReadAll(r io.Reader) (Header, []Block, error) {
-	cr, err := NewReader(r)
+	var blocks []Block
+	if sr, ok := r.(interface{ Len() int }); ok {
+		if rem := sr.Len(); rem > 60 {
+			blocks = make([]Block, 0, max(4, (rem-60)/160))
+		}
+	}
+	header, _, err := ReadBlocksStream(r, func(cid cbor.CID, blockData []byte) error {
+		blocks = append(blocks, Block{CID: cid, Data: blockData})
+		return nil
+	})
 	if err != nil {
 		return Header{}, nil, err
 	}
-
-	var blocks []Block
-	for {
-		b, err := cr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-
-		if err != nil {
-			return Header{}, nil, err
-		}
-
-		blocks = append(blocks, b)
-	}
-
-	return cr.Header(), blocks, nil
+	return header, blocks, nil
 }
 
 // WriteAll writes a complete CAR v1 file.
 func WriteAll(w io.Writer, roots []cbor.CID, blocks []Block) error {
-	cw, err := NewWriter(w, roots)
-	if err != nil {
+	if bb, ok := w.(*bytes.Buffer); ok {
+		if err := writeHeaderBuffer(bb, roots); err != nil {
+			return err
+		}
+		var scratch [46]byte
+		for i := range blocks {
+			cidLen := cbor.CIDByteLen(&blocks[i].CID)
+			blockLen := uint64(cidLen + len(blocks[i].Data))
+			buf := cbor.AppendUvarint(scratch[:0], blockLen)
+			buf = blocks[i].CID.AppendBytes(buf)
+			_, _ = bb.Write(buf)
+			_, _ = bb.Write(blocks[i].Data)
+		}
+		return nil
+	}
+	if err := writeHeader(w, roots); err != nil {
 		return err
 	}
-
-	for _, b := range blocks {
-		if err := cw.WriteBlock(b.CID, b.Data); err != nil {
+	cw := Writer{w: w}
+	for i := range blocks {
+		if err := cw.WriteBlock(blocks[i].CID, blocks[i].Data); err != nil {
 			return err
 		}
 	}
-
 	return nil
 }
 
@@ -459,6 +703,7 @@ func RoundTrip(data []byte) ([]byte, error) {
 	}
 
 	var buf bytes.Buffer
+	buf.Grow(len(data))
 	if err := WriteAll(&buf, header.Roots, blocks); err != nil {
 		return nil, err
 	}

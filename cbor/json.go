@@ -3,10 +3,12 @@ package cbor
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math/bits"
 	"strconv"
 )
 
@@ -170,33 +172,42 @@ func fromJSONValue(v any) (any, error) {
 
 // PeekJSONType scans a JSON object for the "$type" key and returns its string
 // value without using encoding/json. Returns ("", nil) if "$type" is not found.
-// This is a zero-allocation fast path for union type dispatch.
 func PeekJSONType(data []byte) (string, error) {
-	i := skipWS(data, 0)
+	b, err := PeekJSONTypeBytesAt(data, 0)
+	if err != nil || len(b) == 0 {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// PeekJSONTypeBytesAt scans a JSON object starting at pos for the "$type" key
+// and returns its value bytes without allocating on the common unescaped path.
+// Returns (nil, nil) if "$type" is not present in the object.
+func PeekJSONTypeBytesAt(data []byte, pos int) ([]byte, error) {
+	i := skipWS(data, pos)
 	if i >= len(data) || data[i] != '{' {
-		return "", fmt.Errorf("json: expected '{' at pos %d", i)
+		return nil, fmt.Errorf("json: expected '{' at pos %d", i)
 	}
 	i++ // skip '{'
 	i = skipWS(data, i)
 	if i < len(data) && data[i] == '}' {
-		return "", nil // empty object
+		return nil, nil // empty object
 	}
 	for i < len(data) {
-		// Read key.
 		i = skipWS(data, i)
 		if i >= len(data) {
-			return "", fmt.Errorf("json: unexpected end of input")
+			return nil, fmt.Errorf("json: unexpected end of input")
 		}
 		if data[i] == '}' {
-			return "", nil // no $type found
+			return nil, nil // no $type found
 		}
 		if data[i] != '"' {
-			return "", fmt.Errorf("json: expected '\"' at pos %d", i)
+			return nil, fmt.Errorf("json: expected '\"' at pos %d", i)
 		}
 		keyStart := i + 1
 		keyEnd, hasEsc, err := skipJSONStringInfo(data, i)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		var isType bool
 		if !hasEsc {
@@ -204,45 +215,43 @@ func PeekJSONType(data []byte) (string, error) {
 		} else {
 			unescaped, _, err := ReadJSONString(data, i)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			isType = unescaped == "$type"
 		}
 		i = skipWS(data, keyEnd)
 		if i >= len(data) || data[i] != ':' {
-			return "", fmt.Errorf("json: expected ':' at pos %d", i)
+			return nil, fmt.Errorf("json: expected ':' at pos %d", i)
 		}
 		i++ // skip ':'
 		i = skipWS(data, i)
 		if isType {
-			// Read the value string.
 			if i >= len(data) || data[i] != '"' {
-				return "", fmt.Errorf("json: expected string value for $type at pos %d", i)
+				return nil, fmt.Errorf("json: expected string value for $type at pos %d", i)
 			}
 			valEnd, valHasEsc, err := skipJSONStringInfo(data, i)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if !valHasEsc {
-				return string(data[i+1 : valEnd-1]), nil
+				return data[i+1 : valEnd-1], nil
 			}
 			val, _, err := ReadJSONString(data, i)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
-			return val, nil
+			return []byte(val), nil
 		}
-		// Skip value.
 		i, err = skipJSONValue(data, i)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		i = skipWS(data, i)
 		if i < len(data) && data[i] == ',' {
 			i++
 		}
 	}
-	return "", nil
+	return nil, nil
 }
 
 func skipWS(data []byte, i int) int {
@@ -271,13 +280,28 @@ func skipJSONStringInfo(data []byte, i int) (int, bool, error) {
 	i++ // skip opening '"'
 	hasEsc := false
 	for i < len(data) {
+		for i+8 <= len(data) {
+			w := binary.LittleEndian.Uint64(data[i:])
+			xq := w ^ 0x2222222222222222
+			xb := w ^ 0x5c5c5c5c5c5c5c5c
+			mask := ((xq - 0x0101010101010101) & ^xq & 0x8080808080808080) |
+				((xb - 0x0101010101010101) & ^xb & 0x8080808080808080)
+			if mask != 0 {
+				i += bits.TrailingZeros64(mask) >> 3
+				break
+			}
+			i += 8
+		}
+		if i >= len(data) {
+			break
+		}
+		if data[i] == '"' {
+			return i + 1, hasEsc, nil
+		}
 		if data[i] == '\\' {
 			hasEsc = true
 			i += 2 // skip escape sequence
 			continue
-		}
-		if data[i] == '"' {
-			return i + 1, hasEsc, nil
 		}
 		i++
 	}

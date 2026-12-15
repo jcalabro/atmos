@@ -1,7 +1,6 @@
 package cbor
 
 import (
-	"bytes"
 	"encoding/binary"
 	"fmt"
 	"math"
@@ -35,15 +34,18 @@ func isValidUTF8(b []byte) bool {
 // ReadHeader reads a CBOR item header at position pos, returning the major type,
 // the argument value, and the new position. Validates minimal encoding.
 // The fast path (info < 24, non-major-7) is inlinable.
-func ReadHeader(data []byte, pos int) (major byte, val uint64, newPos int, err error) {
+func ReadHeader(data []byte, pos int) (byte, uint64, int, error) {
+	if uint(pos) < uint(len(data)) && data[pos] < 0xe0 && data[pos]&0x1f < 24 {
+		return data[pos] >> 5, uint64(data[pos] & 0x1f), pos + 1, nil
+	}
+	return readHeaderSlowAt(data, pos)
+}
+
+func readHeaderSlowAt(data []byte, pos int) (byte, uint64, int, error) {
 	if uint(pos) >= uint(len(data)) {
 		return 0, 0, 0, errUnexpectedEnd
 	}
-	b := data[pos]
-	if b&0x1f < 24 && b>>5 != 7 {
-		return b >> 5, uint64(b & 0x1f), pos + 1, nil
-	}
-	return readHeaderSlow(data, pos, b)
+	return readHeaderSlow(data, pos, data[pos])
 }
 
 func readHeaderSlow(data []byte, pos int, b byte) (major byte, val uint64, newPos int, err error) {
@@ -122,19 +124,18 @@ func readHeaderSlow(data []byte, pos int, b byte) (major byte, val uint64, newPo
 }
 
 var (
-	errUnexpectedEnd = fmt.Errorf("cbor: unexpected end of data")
-	errTruncated     = fmt.Errorf("cbor: truncated")
-	errNonMinimal    = fmt.Errorf("cbor: non-minimal integer encoding")
+	errUnexpectedEnd   = fmt.Errorf("cbor: unexpected end of data")
+	errTruncated       = fmt.Errorf("cbor: truncated")
+	errNonMinimal      = fmt.Errorf("cbor: non-minimal integer encoding")
+	errMapKeysUnsorted = fmt.Errorf("cbor: map keys not sorted (DAG-CBOR requires sorted keys)")
+	errDuplicateMapKey = fmt.Errorf("cbor: duplicate map key")
 )
 
 // ReadMapHeader reads a CBOR map header at position pos, returns count and new position.
 // The fast path for maps with 0-23 entries (single-byte header) is inlinable.
 func ReadMapHeader(data []byte, pos int) (uint64, int, error) {
-	if uint(pos) < uint(len(data)) {
-		b := data[pos]
-		if b >= 0xa0 && b <= 0xb7 { // major 5, additional 0-23
-			return uint64(b - 0xa0), pos + 1, nil
-		}
+	if uint(pos) < uint(len(data)) && data[pos]-0xa0 < 24 {
+		return uint64(data[pos] - 0xa0), pos + 1, nil
 	}
 	return readMapHeaderSlow(data, pos)
 }
@@ -153,11 +154,8 @@ func readMapHeaderSlow(data []byte, pos int) (uint64, int, error) {
 // ReadArrayHeader reads a CBOR array header at position pos.
 // The fast path for arrays with 0-23 elements (single-byte header) is inlinable.
 func ReadArrayHeader(data []byte, pos int) (uint64, int, error) {
-	if uint(pos) < uint(len(data)) {
-		b := data[pos]
-		if b >= 0x80 && b <= 0x97 { // major 4, additional 0-23
-			return uint64(b - 0x80), pos + 1, nil
-		}
+	if uint(pos) < uint(len(data)) && data[pos]-0x80 < 24 {
+		return uint64(data[pos] - 0x80), pos + 1, nil
 	}
 	return readArrayHeaderSlow(data, pos)
 }
@@ -181,6 +179,13 @@ func readArrayHeaderSlow(data []byte, pos int) (uint64, int, error) {
 // multi-gigabyte makeslice (a fatal, unrecoverable out-of-memory) on the
 // generated decode hot path. Mirrors the guard in car.NewReader.
 func CheckArrayLen(arrLen uint64, data []byte, pos int) error {
+	if pos <= len(data) && arrLen <= uint64(len(data)-pos) {
+		return nil
+	}
+	return checkArrayLenSlow(arrLen, data, pos)
+}
+
+func checkArrayLenSlow(arrLen uint64, data []byte, pos int) error {
 	remaining := max(len(data)-pos, 0)
 	if arrLen > uint64(remaining) {
 		return fmt.Errorf("cbor: array declares %d elements but only %d bytes remain", arrLen, remaining)
@@ -282,24 +287,23 @@ func readTextKeySlow(data []byte, pos int) (keyStart, keyEnd, newPos int, err er
 
 // CheckMapKeyOrder verifies that two consecutive DAG-CBOR text map keys are
 // unique and in canonical order. The positions are byte ranges returned by
-// ReadTextKey.
+// ReadTextKey. Kept small and allocation-free so it inlines into generated decoders.
 func CheckMapKeyOrder(data []byte, prevStart, prevEnd, keyStart, keyEnd int) error {
 	prevLen := prevEnd - prevStart
 	keyLen := keyEnd - keyStart
 	if prevLen != keyLen {
 		if prevLen > keyLen {
-			return fmt.Errorf("cbor: map keys not sorted (DAG-CBOR requires sorted keys)")
+			return errMapKeysUnsorted
 		}
 		return nil
 	}
-	switch bytes.Compare(data[prevStart:prevEnd], data[keyStart:keyEnd]) {
-	case 0:
-		return fmt.Errorf("cbor: duplicate map key")
-	case 1:
-		return fmt.Errorf("cbor: map keys not sorted (DAG-CBOR requires sorted keys)")
-	default:
+	if string(data[prevStart:prevEnd]) < string(data[keyStart:keyEnd]) {
 		return nil
 	}
+	if string(data[prevStart:prevEnd]) == string(data[keyStart:keyEnd]) {
+		return errDuplicateMapKey
+	}
+	return errMapKeysUnsorted
 }
 
 // ReadBytes reads a CBOR byte string at position pos, returning a copy of the bytes.
@@ -345,11 +349,55 @@ func ReadBytesNoCopy(data []byte, pos int) ([]byte, int, error) {
 
 // ReadUint reads a CBOR unsigned integer at position pos.
 func ReadUint(data []byte, pos int) (uint64, int, error) {
-	if uint(pos) < uint(len(data)) {
-		b := data[pos]
-		if b < 24 {
-			return uint64(b), pos + 1, nil
+	if uint(pos) < uint(len(data)) && data[pos] < 24 {
+		return uint64(data[pos]), pos + 1, nil
+	}
+	return readUintSlow(data, pos)
+}
+
+func readUintSlow(data []byte, pos int) (uint64, int, error) {
+	if uint(pos) >= uint(len(data)) {
+		return 0, 0, errUnexpectedEnd
+	}
+	b := data[pos]
+	rem := len(data) - pos
+	switch b {
+	case 24:
+		if rem < 2 {
+			return 0, 0, errTruncated
 		}
+		v := uint64(data[pos+1])
+		if v < 24 {
+			return 0, 0, errNonMinimal
+		}
+		return v, pos + 2, nil
+	case 25:
+		if rem < 3 {
+			return 0, 0, errTruncated
+		}
+		v := uint64(binary.BigEndian.Uint16(data[pos+1:]))
+		if v <= 0xFF {
+			return 0, 0, errNonMinimal
+		}
+		return v, pos + 3, nil
+	case 26:
+		if rem < 5 {
+			return 0, 0, errTruncated
+		}
+		v := uint64(binary.BigEndian.Uint32(data[pos+1:]))
+		if v <= 0xFFFF {
+			return 0, 0, errNonMinimal
+		}
+		return v, pos + 5, nil
+	case 27:
+		if rem < 9 {
+			return 0, 0, errTruncated
+		}
+		v := binary.BigEndian.Uint64(data[pos+1:])
+		if v <= 0xFFFFFFFF {
+			return 0, 0, errNonMinimal
+		}
+		return v, pos + 9, nil
 	}
 	major, val, newPos, err := ReadHeader(data, pos)
 	if err != nil {
@@ -363,14 +411,61 @@ func ReadUint(data []byte, pos int) (uint64, int, error) {
 
 // ReadInt reads a CBOR integer (signed) at position pos.
 func ReadInt(data []byte, pos int) (int64, int, error) {
-	if uint(pos) < uint(len(data)) {
-		b := data[pos]
-		if b < 24 {
-			return int64(b), pos + 1, nil
+	if uint(pos) < uint(len(data)) && data[pos] < 24 {
+		return int64(data[pos]), pos + 1, nil
+	}
+	return readIntSlow(data, pos)
+}
+
+func readIntSlow(data []byte, pos int) (int64, int, error) {
+	if uint(pos) >= uint(len(data)) {
+		return 0, 0, errUnexpectedEnd
+	}
+	b := data[pos]
+	if b-0x20 < 24 {
+		return -1 - int64(b-0x20), pos + 1, nil
+	}
+	rem := len(data) - pos
+	switch b {
+	case 24:
+		if rem < 2 {
+			return 0, 0, errTruncated
 		}
-		if b >= 0x20 && b <= 0x37 {
-			return -1 - int64(b-0x20), pos + 1, nil
+		v := uint64(data[pos+1])
+		if v < 24 {
+			return 0, 0, errNonMinimal
 		}
+		return int64(v), pos + 2, nil
+	case 25:
+		if rem < 3 {
+			return 0, 0, errTruncated
+		}
+		v := uint64(binary.BigEndian.Uint16(data[pos+1:]))
+		if v <= 0xFF {
+			return 0, 0, errNonMinimal
+		}
+		return int64(v), pos + 3, nil
+	case 26:
+		if rem < 5 {
+			return 0, 0, errTruncated
+		}
+		v := uint64(binary.BigEndian.Uint32(data[pos+1:]))
+		if v <= 0xFFFF {
+			return 0, 0, errNonMinimal
+		}
+		return int64(v), pos + 5, nil
+	case 27:
+		if rem < 9 {
+			return 0, 0, errTruncated
+		}
+		v := binary.BigEndian.Uint64(data[pos+1:])
+		if v <= 0xFFFFFFFF {
+			return 0, 0, errNonMinimal
+		}
+		if v > math.MaxInt64 {
+			return 0, 0, fmt.Errorf("cbor: uint %d overflows int64", v)
+		}
+		return int64(v), pos + 9, nil
 	}
 	major, val, newPos, err := ReadHeader(data, pos)
 	if err != nil {
@@ -394,17 +489,17 @@ func ReadInt(data []byte, pos int) (int64, int, error) {
 
 // ReadBool reads a CBOR boolean at position pos.
 func ReadBool(data []byte, pos int) (bool, int, error) {
+	if uint(pos) < uint(len(data)) && (data[pos]&^1) == 0xf4 {
+		return data[pos] == 0xf5, pos + 1, nil
+	}
+	return readBoolSlow(data, pos)
+}
+
+func readBoolSlow(data []byte, pos int) (bool, int, error) {
 	if uint(pos) >= uint(len(data)) {
-		return false, 0, fmt.Errorf("cbor: unexpected end of data")
+		return false, 0, errUnexpectedEnd
 	}
-	switch data[pos] {
-	case 0xf5:
-		return true, pos + 1, nil
-	case 0xf4:
-		return false, pos + 1, nil
-	default:
-		return false, 0, fmt.Errorf("cbor: expected boolean, got 0x%02x", data[pos])
-	}
+	return false, 0, fmt.Errorf("cbor: expected boolean, got 0x%02x", data[pos])
 }
 
 // ReadFloat64 reads a CBOR float64 at position pos.
@@ -493,13 +588,17 @@ func readCIDLinkSlow(data []byte, pos int) (CID, int, error) {
 
 // ReadNull checks for a CBOR null at position pos and returns the new position.
 func ReadNull(data []byte, pos int) (int, error) {
+	if uint(pos) < uint(len(data)) && data[pos] == 0xf6 {
+		return pos + 1, nil
+	}
+	return readNullSlow(data, pos)
+}
+
+func readNullSlow(data []byte, pos int) (int, error) {
 	if uint(pos) >= uint(len(data)) {
-		return 0, fmt.Errorf("cbor: unexpected end of data")
+		return 0, errUnexpectedEnd
 	}
-	if data[pos] != 0xf6 {
-		return 0, fmt.Errorf("cbor: expected null (0xf6), got 0x%02x", data[pos])
-	}
-	return pos + 1, nil
+	return 0, fmt.Errorf("cbor: expected null (0xf6), got 0x%02x", data[pos])
 }
 
 // IsNull returns true if the byte at pos is CBOR null (0xf6).

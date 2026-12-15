@@ -7,10 +7,11 @@ type NSID string
 
 // ParseNSID validates and returns an NSID.
 func ParseNSID(raw string) (NSID, error) {
-	if len(raw) == 0 {
+	n := len(raw)
+	if n == 0 {
 		return "", syntaxErr("NSID", raw, "empty")
 	}
-	if len(raw) > 317 {
+	if n > 317 {
 		return "", syntaxErr("NSID", raw, "too long")
 	}
 
@@ -18,40 +19,66 @@ func ParseNSID(raw string) (NSID, error) {
 	segCount := 0
 	start := 0
 	lastDot := -1
-	for i := 0; i <= len(raw); i++ {
-		if i == len(raw) || raw[i] == '.' {
-			seg := raw[start:i]
-			segCount++
-
-			if i < len(raw) {
-				// Domain segment (not the last one).
-				if err := validateDomainLabel(seg); err != nil {
-					return "", syntaxErr("NSID", raw, err.Error())
-				}
-				// First segment (TLD) must start with a letter.
-				if segCount == 1 && len(seg) > 0 && !isAlpha(seg[0]) {
-					return "", syntaxErr("NSID", raw, "first segment must start with a letter")
-				}
-				lastDot = i
-			}
-			start = i + 1
+	for i := 0; i < n; i++ {
+		if raw[i] != '.' {
+			continue
 		}
+		segLen := i - start
+		segCount++
+		if segLen == 0 {
+			return "", syntaxErr("NSID", raw, "empty label")
+		}
+		if segLen > 63 {
+			return "", syntaxErr("NSID", raw, "label too long")
+		}
+		if charTable[raw[start]]&charAlnum == 0 {
+			return "", syntaxErr("NSID", raw, "must start with alphanumeric")
+		}
+		if charTable[raw[i-1]]&charAlnum == 0 {
+			return "", syntaxErr("NSID", raw, "must end with alphanumeric")
+		}
+		j := start + 1
+		end := i - 1
+		for ; j+4 <= end; j += 4 {
+			if (charTable[raw[j]]&charTable[raw[j+1]]&charTable[raw[j+2]]&charTable[raw[j+3]])&charAlnumHyphen == 0 {
+				return "", syntaxErr("NSID", raw, "invalid character")
+			}
+		}
+		for ; j < end; j++ {
+			if charTable[raw[j]]&charAlnumHyphen == 0 {
+				return "", syntaxErr("NSID", raw, "invalid character")
+			}
+		}
+		// First segment (TLD) must start with a letter.
+		if segCount == 1 && charTable[raw[start]]&charAlpha == 0 {
+			return "", syntaxErr("NSID", raw, "first segment must start with a letter")
+		}
+		lastDot = i
+		start = i + 1
 	}
 
+	segCount++
 	if segCount < 3 {
 		return "", syntaxErr("NSID", raw, "must have at least 3 segments")
 	}
 
 	// Validate name segment (last): must start with letter, alphanumeric only.
-	name := raw[lastDot+1:]
-	if len(name) == 0 || len(name) > 63 {
+	nameStart := lastDot + 1
+	nameLen := n - nameStart
+	if nameLen == 0 || nameLen > 63 {
 		return "", syntaxErr("NSID", raw, "name segment must be 1-63 characters")
 	}
-	if !isAlpha(name[0]) {
+	if charTable[raw[nameStart]]&charAlpha == 0 {
 		return "", syntaxErr("NSID", raw, "name segment must start with a letter")
 	}
-	for j := 1; j < len(name); j++ {
-		if !isAlphanumeric(name[j]) {
+	j := nameStart + 1
+	for ; j+4 <= n; j += 4 {
+		if (charTable[raw[j]]&charTable[raw[j+1]]&charTable[raw[j+2]]&charTable[raw[j+3]])&charAlnum == 0 {
+			return "", syntaxErr("NSID", raw, "name segment must be alphanumeric only")
+		}
+	}
+	for ; j < n; j++ {
+		if charTable[raw[j]]&charAlnum == 0 {
 			return "", syntaxErr("NSID", raw, "name segment must be alphanumeric only")
 		}
 	}
@@ -91,7 +118,8 @@ func (n NSID) Authority() string {
 				b.WriteByte('.')
 			}
 			seg := domain[i+1 : end]
-			for _, c := range []byte(seg) {
+			for j := range len(seg) {
+				c := seg[j]
 				if c >= 'A' && c <= 'Z' {
 					b.WriteByte(c + 32)
 				} else {
@@ -106,7 +134,8 @@ func (n NSID) Authority() string {
 		b.WriteByte('.')
 	}
 	seg := domain[:end]
-	for _, c := range []byte(seg) {
+	for j := range len(seg) {
+		c := seg[j]
 		if c >= 'A' && c <= 'Z' {
 			b.WriteByte(c + 32)
 		} else {
@@ -159,27 +188,5 @@ func (n *NSID) UnmarshalText(b []byte) error {
 		return err
 	}
 	*n = parsed
-	return nil
-}
-
-// validateDomainLabel validates a single DNS-style domain label.
-func validateDomainLabel(label string) error {
-	if len(label) == 0 {
-		return syntaxErr("label", label, "empty label")
-	}
-	if len(label) > 63 {
-		return syntaxErr("label", label, "label too long")
-	}
-	if !isAlphanumeric(label[0]) {
-		return syntaxErr("label", label, "must start with alphanumeric")
-	}
-	if !isAlphanumeric(label[len(label)-1]) {
-		return syntaxErr("label", label, "must end with alphanumeric")
-	}
-	for i := 1; i < len(label)-1; i++ {
-		if !isAlphanumericOrHyphen(label[i]) {
-			return syntaxErr("label", label, "invalid character")
-		}
-	}
 	return nil
 }

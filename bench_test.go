@@ -38,3 +38,33 @@ func BenchmarkTIDClock_Next(b *testing.B) {
 		_ = clock.Next()
 	}
 }
+
+func BenchmarkParseDatetime(b *testing.B) {
+	for b.Loop() {
+		_, _ = ParseDatetime("2024-01-15T12:34:56.789Z")
+	}
+}
+
+func BenchmarkValidateDatetimeLexicon(b *testing.B) {
+	for b.Loop() {
+		_ = ValidateDatetimeLexicon("2024-01-15T12:34:56.789Z")
+	}
+}
+
+func BenchmarkParseRecordKey(b *testing.B) {
+	for b.Loop() {
+		_, _ = ParseRecordKey("3jt5tsfbx2s2a")
+	}
+}
+
+func BenchmarkParseLanguage(b *testing.B) {
+	for b.Loop() {
+		_, _ = ParseLanguage("en")
+	}
+}
+
+func BenchmarkParseLanguage_Complex(b *testing.B) {
+	for b.Loop() {
+		_, _ = ParseLanguage("zh-Hant-HK-x-private1")
+	}
+}

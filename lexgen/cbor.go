@@ -94,9 +94,11 @@ func (g *fileGen) genCBORMethods(typeName string, obj *lexicon.Object, isRecord 
 }
 
 func (g *fileGen) genMarshalCBOR(buf *strings.Builder, typeName string, fields []fieldInfo) {
-	// MarshalCBOR is a thin wrapper around AppendCBOR.
+	// Constant capacity hint keeps MarshalCBOR inlinable (allowing stack allocation
+	// when the slice doesn't escape) while avoiding 256->512 growth on rich structs.
+	initCap := g.staticMarshalCap(fields, false)
 	fmt.Fprintf(buf, "func (s *%s) MarshalCBOR() ([]byte, error) {\n", typeName)
-	buf.WriteString("\treturn s.AppendCBOR(make([]byte, 0, 256))\n")
+	fmt.Fprintf(buf, "\treturn s.AppendCBOR(make([]byte, 0, %d))\n", initCap)
 	buf.WriteString("}\n\n")
 
 	// AppendCBOR appends the CBOR encoding to buf and returns the extended buffer.
@@ -197,15 +199,13 @@ func (g *fileGen) genUnmarshalCBOR(buf *strings.Builder, typeName string, fields
 	buf.WriteString("\tcount, pos, err := cbor.ReadMapHeader(data, pos)\n")
 	buf.WriteString("\tif err != nil { return 0, err }\n")
 	buf.WriteString("\tvar prevKeyStart, prevKeyEnd int\n")
-	buf.WriteString("\tkeyOrderValid := false\n")
 	buf.WriteString("\tfor i := uint64(0); i < count; i++ {\n")
 	buf.WriteString("\t\tkeyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)\n")
 	buf.WriteString("\t\tif err != nil { return 0, err }\n")
-	buf.WriteString("\t\tif keyOrderValid {\n")
+	buf.WriteString("\t\tif i > 0 {\n")
 	buf.WriteString("\t\t\tif err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil { return 0, err }\n")
 	buf.WriteString("\t\t}\n")
 	buf.WriteString("\t\tprevKeyStart, prevKeyEnd = keyStart, keyEnd\n")
-	buf.WriteString("\t\tkeyOrderValid = true\n")
 	buf.WriteString("\t\tpos = newPos\n")
 
 	// Group fields by key length for efficient dispatch.
@@ -684,6 +684,54 @@ func (g *fileGen) genCBORUnion(typeName string, resolved []unionRefInfo, closed 
 	buf.WriteString("}")
 
 	return buf.String(), nil
+}
+
+// staticMarshalCap computes a compile-time constant buffer capacity hint for a
+// generated struct so MarshalCBOR/MarshalJSON remain inlinable while avoiding
+// intermediate slice-doubling reallocations on nested records.
+func (g *fileGen) staticMarshalCap(fields []fieldInfo, isJSON bool) int {
+	est := 16
+	for _, f := range fields {
+		ft := g.resolveFieldType(f)
+		est += len(f.jsonName) + 4
+		switch ft {
+		case "object", "ref", "union":
+			est += 112
+		case "blob":
+			est += 128
+		case "cid-link":
+			if isJSON {
+				est += 72
+			} else {
+				est += 42
+			}
+		case "array", "bytes":
+			est += 48
+		case "string":
+			if f.constVal != "" {
+				est += len(f.constVal)
+			} else {
+				est += 24
+			}
+		default:
+			est += 8
+		}
+	}
+	if isJSON {
+		est = (est * 5) / 4
+	} else if est > 512 {
+		est = 512
+	}
+	switch {
+	case est <= 128:
+		return 128
+	case est <= 256:
+		return 256
+	case est <= 512:
+		return 512
+	default:
+		return 1024
+	}
 }
 
 func (g *fileGen) addCBORImport() {

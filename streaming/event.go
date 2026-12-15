@@ -30,12 +30,12 @@ func decodeStreamErrorFrame(body []byte) (*StreamError, error) {
 	}
 	var se StreamError
 	for range count {
-		key, newPos, err := cbor.ReadText(body, pos)
+		ks, ke, newPos, err := cbor.ReadTextKey(body, pos)
 		if err != nil {
 			return nil, fmt.Errorf("decode error frame: %w", err)
 		}
 		pos = newPos
-		switch key {
+		switch string(body[ks:ke]) {
 		case "error":
 			se.Code, pos, err = cbor.ReadText(body, pos)
 		case "message":
@@ -63,12 +63,12 @@ func bestEffortSeq(body []byte) int64 {
 		return 0
 	}
 	for range count {
-		key, next, err := cbor.ReadText(body, pos)
+		ks, ke, next, err := cbor.ReadTextKey(body, pos)
 		if err != nil {
 			return 0
 		}
 		pos = next
-		if key == "seq" {
+		if string(body[ks:ke]) == "seq" {
 			v, _, err := cbor.ReadInt(body, pos)
 			if err != nil {
 				return 0
@@ -199,6 +199,21 @@ func decodeFrame(data []byte) (Event, error) {
 	}
 
 	body := data[bodyStart:]
+
+	if hdr.Op == 1 {
+		// Known op=1 message bodies are decoded by generated UnmarshalCBOR methods
+		// which already validate the full CBOR item and call cbor.CheckTrailingData,
+		// avoiding a redundant upfront SkipValue walk over the entire frame body.
+		evt, err := decodeMessageBody(hdr.T, body)
+		if !errors.Is(err, errUnknownType) {
+			return evt, err
+		}
+		if err := checkFrameBodyComplete(body); err != nil {
+			return Event{}, err
+		}
+		return Event{}, &UnknownFrameError{T: hdr.T, Op: hdr.Op, Seq: bestEffortSeq(body), Frame: data}
+	}
+
 	if err := checkFrameBodyComplete(body); err != nil {
 		return Event{}, err
 	}
@@ -212,15 +227,7 @@ func decodeFrame(data []byte) (Event, error) {
 		return Event{}, se
 	}
 
-	if hdr.Op != 1 {
-		return Event{}, &UnknownFrameError{T: hdr.T, Op: hdr.Op, Seq: bestEffortSeq(body), Frame: data}
-	}
-
-	evt, err := decodeMessageBody(hdr.T, body)
-	if errors.Is(err, errUnknownType) {
-		return Event{}, &UnknownFrameError{T: hdr.T, Op: hdr.Op, Seq: bestEffortSeq(body), Frame: data}
-	}
-	return evt, err
+	return Event{}, &UnknownFrameError{T: hdr.T, Op: hdr.Op, Seq: bestEffortSeq(body), Frame: data}
 }
 
 // decodeFrameHeader reads the CBOR map header {op: int, t: string}.
@@ -232,21 +239,38 @@ func decodeFrameHeader(data []byte) (frameHeader, int, error) {
 
 	var hdr frameHeader
 	for range count {
-		key, newPos, err := cbor.ReadText(data, pos)
+		ks, ke, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return frameHeader{}, 0, err
 		}
 		pos = newPos
-		switch key {
+		switch string(data[ks:ke]) {
 		case "op":
 			hdr.Op, pos, err = cbor.ReadInt(data, pos)
 			if err != nil {
 				return frameHeader{}, 0, err
 			}
 		case "t":
-			hdr.T, pos, err = cbor.ReadText(data, pos)
+			var ts, te int
+			ts, te, pos, err = cbor.ReadTextKey(data, pos)
 			if err != nil {
 				return frameHeader{}, 0, err
+			}
+			switch string(data[ts:te]) {
+			case "#commit":
+				hdr.T = "#commit"
+			case "#sync":
+				hdr.T = "#sync"
+			case "#identity":
+				hdr.T = "#identity"
+			case "#account":
+				hdr.T = "#account"
+			case "#info":
+				hdr.T = "#info"
+			case "#labels":
+				hdr.T = "#labels"
+			default:
+				hdr.T = string(data[ts:te])
 			}
 		default:
 			pos, err = cbor.SkipValue(data, pos)
@@ -332,6 +356,24 @@ func decodeLabelFrame(data []byte) (Event, error) {
 	}
 
 	body := data[bodyStart:]
+
+	if hdr.Op == 1 {
+		switch hdr.T {
+		case "#labels":
+			var v comatproto.LabelSubscribeLabels_Labels
+			if err := v.UnmarshalCBOR(body); err != nil {
+				return Event{}, fmt.Errorf("decode labels: %w", err)
+			}
+			return Event{Seq: v.Seq, labelBatch: &v}, nil
+		case "#info":
+			var v comatproto.LabelSubscribeLabels_Info
+			if err := v.UnmarshalCBOR(body); err != nil {
+				return Event{}, fmt.Errorf("decode label info: %w", err)
+			}
+			return Event{LabelInfo: &v}, nil
+		}
+	}
+
 	if err := checkFrameBodyComplete(body); err != nil {
 		return Event{}, err
 	}
@@ -345,24 +387,5 @@ func decodeLabelFrame(data []byte) (Event, error) {
 		return Event{}, se
 	}
 
-	if hdr.Op != 1 {
-		return Event{}, &UnknownFrameError{T: hdr.T, Op: hdr.Op, Seq: bestEffortSeq(body), Frame: data}
-	}
-
-	switch hdr.T {
-	case "#labels":
-		var v comatproto.LabelSubscribeLabels_Labels
-		if err := v.UnmarshalCBOR(body); err != nil {
-			return Event{}, fmt.Errorf("decode labels: %w", err)
-		}
-		return Event{Seq: v.Seq, labelBatch: &v}, nil
-	case "#info":
-		var v comatproto.LabelSubscribeLabels_Info
-		if err := v.UnmarshalCBOR(body); err != nil {
-			return Event{}, fmt.Errorf("decode label info: %w", err)
-		}
-		return Event{LabelInfo: &v}, nil
-	default:
-		return Event{}, &UnknownFrameError{T: hdr.T, Op: hdr.Op, Seq: bestEffortSeq(body), Frame: data}
-	}
+	return Event{}, &UnknownFrameError{T: hdr.T, Op: hdr.Op, Seq: bestEffortSeq(body), Frame: data}
 }

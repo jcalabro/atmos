@@ -54,18 +54,18 @@ func parseV1JSONEnvelope(data []byte) (v1JSONEnvelope, error) {
 			pos = end
 			break
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return env, fmt.Errorf("decode v1 frame: %w", err)
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			if sawType {
 				return env, errors.New("decode v1 frame: duplicate $type key")
 			}
 			sawType = true
-			env.typ, pos, err = cbor.ReadJSONString(data, pos)
+			env.typ, pos, err = readV1FrameTypeString(data, pos)
 		case "payload":
 			if sawPayload {
 				return env, errors.New("decode v1 frame: duplicate payload key")
@@ -108,6 +108,17 @@ func parseV1JSONEnvelope(data []byte) (v1JSONEnvelope, error) {
 		return env, errors.New("decode v1 frame: missing $type")
 	}
 	return env, nil
+}
+
+func readV1FrameTypeString(data []byte, pos int) (string, int, error) {
+	pos = cbor.SkipJSONWS(data, pos)
+	if pos+9 <= len(data) && string(data[pos:pos+9]) == `"message"` {
+		return v1FrameTypeMessage, pos + 9, nil
+	}
+	if pos+7 <= len(data) && string(data[pos:pos+7]) == `"error"` {
+		return v1FrameTypeError, pos + 7, nil
+	}
+	return cbor.ReadJSONString(data, pos)
 }
 
 // v1EnvelopeToError maps a parsed non-message envelope to its terminal
@@ -228,12 +239,12 @@ func bestEffortSeqJSON(payload []byte) int64 {
 		if _, ok := cbor.ReadJSONObjectEnd(payload, pos); ok {
 			return 0
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(payload, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(payload, pos)
 		if err != nil {
 			return 0
 		}
-		if key == "seq" {
+		if string(keyBytes) == "seq" {
 			v, _, err := cbor.ReadJSONInt(payload, pos)
 			if err != nil {
 				return 0

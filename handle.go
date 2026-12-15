@@ -21,50 +21,56 @@ var disallowedTLDs = map[string]bool{
 
 // ParseHandle validates and returns a Handle.
 func ParseHandle(raw string) (Handle, error) {
-	if len(raw) == 0 {
+	n := len(raw)
+	if n == 0 {
 		return "", syntaxErr("Handle", raw, "empty")
 	}
-	if len(raw) > 253 {
+	if n > 253 {
 		return "", syntaxErr("Handle", raw, "too long")
 	}
 
-	// Walk through dot-separated labels.
+	// Walk through dot-separated labels in a single pass.
 	labelCount := 0
 	start := 0
-	for i := 0; i <= len(raw); i++ {
-		if i == len(raw) || raw[i] == '.' {
-			label := raw[start:i]
-			if len(label) == 0 {
+	for i := 0; i <= n; i++ {
+		if i == n || raw[i] == '.' {
+			labelLen := i - start
+			if labelLen == 0 {
 				return "", syntaxErr("Handle", raw, "empty label")
 			}
-			if len(label) > 63 {
+			if labelLen > 63 {
 				return "", syntaxErr("Handle", raw, "label too long")
 			}
-			if !isAlphanumeric(label[0]) {
+			if charTable[raw[start]]&charAlnum == 0 {
 				return "", syntaxErr("Handle", raw, "label must start with alphanumeric")
 			}
-			if !isAlphanumeric(label[len(label)-1]) {
+			if charTable[raw[i-1]]&charAlnum == 0 {
 				return "", syntaxErr("Handle", raw, "label must end with alphanumeric")
 			}
-			for j := 1; j < len(label)-1; j++ {
-				if !isAlphanumericOrHyphen(label[j]) {
+			j := start + 1
+			end := i - 1
+			for ; j+4 <= end; j += 4 {
+				if (charTable[raw[j]]&charTable[raw[j+1]]&charTable[raw[j+2]]&charTable[raw[j+3]])&charAlnumHyphen == 0 {
+					return "", syntaxErr("Handle", raw, "invalid character in label")
+				}
+			}
+			for ; j < end; j++ {
+				if charTable[raw[j]]&charAlnumHyphen == 0 {
 					return "", syntaxErr("Handle", raw, "invalid character in label")
 				}
 			}
 			labelCount++
+			if i == n {
+				if labelCount < 2 {
+					return "", syntaxErr("Handle", raw, "must have at least two labels")
+				}
+				// TLD (last label) must start with a letter.
+				if charTable[raw[start]]&charAlpha == 0 {
+					return "", syntaxErr("Handle", raw, "TLD must start with a letter")
+				}
+			}
 			start = i + 1
 		}
-	}
-
-	if labelCount < 2 {
-		return "", syntaxErr("Handle", raw, "must have at least two labels")
-	}
-
-	// TLD (last label) must start with a letter.
-	lastDot := strings.LastIndexByte(raw, '.')
-	tld := raw[lastDot+1:]
-	if !isAlpha(tld[0]) {
-		return "", syntaxErr("Handle", raw, "TLD must start with a letter")
 	}
 
 	return Handle(raw), nil

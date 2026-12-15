@@ -4,6 +4,7 @@ package chatbsky
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
 	"github.com/jcalabro/atmos/cbor"
@@ -44,7 +45,7 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventChatAccepted) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationSubscribeModEvents_EventChatAccepted) AppendCBOR(buf []byte) ([]byte, error) {
@@ -151,19 +152,17 @@ func (s *ModerationSubscribeModEvents_EventChatAccepted) UnmarshalCBORAt(data []
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -333,7 +332,16 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventChatAccepted) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationSubscribeModEvents_EventChatAccepted) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationSubscribeModEvents_EventChatAccepted) AppendJSON(buf []byte) ([]byte, error) {
@@ -441,12 +449,12 @@ func (s *ModerationSubscribeModEvents_EventChatAccepted) UnmarshalJSONAt(data []
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -530,6 +538,7 @@ func (s *ModerationSubscribeModEvents_EventChatAccepted) UnmarshalJSONAt(data []
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -564,7 +573,7 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventConvoFirstMessage) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationSubscribeModEvents_EventConvoFirstMessage) AppendCBOR(buf []byte) ([]byte, error) {
@@ -648,19 +657,17 @@ func (s *ModerationSubscribeModEvents_EventConvoFirstMessage) UnmarshalCBORAt(da
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -795,7 +802,16 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventConvoFirstMessage) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationSubscribeModEvents_EventConvoFirstMessage) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationSubscribeModEvents_EventConvoFirstMessage) AppendJSON(buf []byte) ([]byte, error) {
@@ -888,12 +904,12 @@ func (s *ModerationSubscribeModEvents_EventConvoFirstMessage) UnmarshalJSONAt(da
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -966,6 +982,7 @@ func (s *ModerationSubscribeModEvents_EventConvoFirstMessage) UnmarshalJSONAt(da
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1006,7 +1023,7 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatCreated) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatCreated) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1098,19 +1115,17 @@ func (s *ModerationSubscribeModEvents_EventGroupChatCreated) UnmarshalCBORAt(dat
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -1275,7 +1290,16 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatCreated) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationSubscribeModEvents_EventGroupChatCreated) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatCreated) AppendJSON(buf []byte) ([]byte, error) {
@@ -1384,12 +1408,12 @@ func (s *ModerationSubscribeModEvents_EventGroupChatCreated) UnmarshalJSONAt(dat
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1468,6 +1492,7 @@ func (s *ModerationSubscribeModEvents_EventGroupChatCreated) UnmarshalJSONAt(dat
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1510,7 +1535,7 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequest) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequest) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1601,19 +1626,17 @@ func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequest) UnmarshalCBORAt
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -1780,7 +1803,16 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequest) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequest) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequest) AppendJSON(buf []byte) ([]byte, error) {
@@ -1888,12 +1920,12 @@ func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequest) UnmarshalJSONAt
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1955,6 +1987,7 @@ func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequest) UnmarshalJSONAt
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1995,7 +2028,7 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestApproved) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestApproved) AppendCBOR(buf []byte) ([]byte, error) {
@@ -2081,19 +2114,17 @@ func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestApproved) Unmarsh
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -2245,7 +2276,16 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestApproved) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestApproved) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestApproved) AppendJSON(buf []byte) ([]byte, error) {
@@ -2347,12 +2387,12 @@ func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestApproved) Unmarsh
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2409,6 +2449,7 @@ func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestApproved) Unmarsh
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2449,7 +2490,7 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestRejected) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestRejected) AppendCBOR(buf []byte) ([]byte, error) {
@@ -2535,19 +2576,17 @@ func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestRejected) Unmarsh
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -2699,7 +2738,16 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestRejected) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestRejected) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestRejected) AppendJSON(buf []byte) ([]byte, error) {
@@ -2801,12 +2849,12 @@ func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestRejected) Unmarsh
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2863,6 +2911,7 @@ func (s *ModerationSubscribeModEvents_EventGroupChatJoinRequestRejected) Unmarsh
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2907,7 +2956,7 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberAdded) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberAdded) AppendCBOR(buf []byte) ([]byte, error) {
@@ -3003,19 +3052,17 @@ func (s *ModerationSubscribeModEvents_EventGroupChatMemberAdded) UnmarshalCBORAt
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -3188,7 +3235,16 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberAdded) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *ModerationSubscribeModEvents_EventGroupChatMemberAdded) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberAdded) AppendJSON(buf []byte) ([]byte, error) {
@@ -3302,12 +3358,12 @@ func (s *ModerationSubscribeModEvents_EventGroupChatMemberAdded) UnmarshalJSONAt
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3374,6 +3430,7 @@ func (s *ModerationSubscribeModEvents_EventGroupChatMemberAdded) UnmarshalJSONAt
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3416,7 +3473,7 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberJoined) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberJoined) AppendCBOR(buf []byte) ([]byte, error) {
@@ -3507,19 +3564,17 @@ func (s *ModerationSubscribeModEvents_EventGroupChatMemberJoined) UnmarshalCBORA
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -3686,7 +3741,16 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberJoined) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationSubscribeModEvents_EventGroupChatMemberJoined) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberJoined) AppendJSON(buf []byte) ([]byte, error) {
@@ -3794,12 +3858,12 @@ func (s *ModerationSubscribeModEvents_EventGroupChatMemberJoined) UnmarshalJSONA
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3861,6 +3925,7 @@ func (s *ModerationSubscribeModEvents_EventGroupChatMemberJoined) UnmarshalJSONA
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3903,7 +3968,7 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberLeft) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberLeft) AppendCBOR(buf []byte) ([]byte, error) {
@@ -3994,19 +4059,17 @@ func (s *ModerationSubscribeModEvents_EventGroupChatMemberLeft) UnmarshalCBORAt(
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -4173,7 +4236,16 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberLeft) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationSubscribeModEvents_EventGroupChatMemberLeft) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatMemberLeft) AppendJSON(buf []byte) ([]byte, error) {
@@ -4281,12 +4353,12 @@ func (s *ModerationSubscribeModEvents_EventGroupChatMemberLeft) UnmarshalJSONAt(
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -4348,6 +4420,7 @@ func (s *ModerationSubscribeModEvents_EventGroupChatMemberLeft) UnmarshalJSONAt(
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -4400,7 +4473,7 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatUpdated) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatUpdated) AppendCBOR(buf []byte) ([]byte, error) {
@@ -4558,19 +4631,17 @@ func (s *ModerationSubscribeModEvents_EventGroupChatUpdated) UnmarshalCBORAt(dat
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -4821,7 +4892,16 @@ var (
 )
 
 func (s *ModerationSubscribeModEvents_EventGroupChatUpdated) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *ModerationSubscribeModEvents_EventGroupChatUpdated) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationSubscribeModEvents_EventGroupChatUpdated) AppendJSON(buf []byte) ([]byte, error) {
@@ -4971,12 +5051,12 @@ func (s *ModerationSubscribeModEvents_EventGroupChatUpdated) UnmarshalJSONAt(dat
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -5117,6 +5197,7 @@ func (s *ModerationSubscribeModEvents_EventGroupChatUpdated) UnmarshalJSONAt(dat
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -5208,19 +5289,17 @@ func (s *ModerationSubscribeModEvents_EventRateLimitExceeded) UnmarshalCBORAt(da
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -5309,6 +5388,15 @@ func (s *ModerationSubscribeModEvents_EventRateLimitExceeded) MarshalJSON() ([]b
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *ModerationSubscribeModEvents_EventRateLimitExceeded) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *ModerationSubscribeModEvents_EventRateLimitExceeded) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -5378,12 +5466,12 @@ func (s *ModerationSubscribeModEvents_EventRateLimitExceeded) UnmarshalJSONAt(da
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -5415,6 +5503,7 @@ func (s *ModerationSubscribeModEvents_EventRateLimitExceeded) UnmarshalJSONAt(da
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -5439,6 +5528,15 @@ type ModerationSubscribeModEvents_Message struct {
 
 func (u ModerationSubscribeModEvents_Message) MarshalJSON() ([]byte, error) {
 	return u.AppendJSON(make([]byte, 0, 256))
+}
+
+func (u ModerationSubscribeModEvents_Message) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (u ModerationSubscribeModEvents_Message) AppendJSON(buf []byte) ([]byte, error) {
@@ -5509,18 +5607,14 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSON(data []byte) error 
 }
 
 func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "chat.bsky.moderation.subscribeModEvents#eventConvoFirstMessage":
 		var v ModerationSubscribeModEvents_EventConvoFirstMessage
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -5528,7 +5622,7 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos 
 		return endPos, nil
 	case "chat.bsky.moderation.subscribeModEvents#eventGroupChatCreated":
 		var v ModerationSubscribeModEvents_EventGroupChatCreated
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -5536,7 +5630,7 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos 
 		return endPos, nil
 	case "chat.bsky.moderation.subscribeModEvents#eventGroupChatMemberAdded":
 		var v ModerationSubscribeModEvents_EventGroupChatMemberAdded
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -5544,7 +5638,7 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos 
 		return endPos, nil
 	case "chat.bsky.moderation.subscribeModEvents#eventGroupChatMemberJoined":
 		var v ModerationSubscribeModEvents_EventGroupChatMemberJoined
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -5552,7 +5646,7 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos 
 		return endPos, nil
 	case "chat.bsky.moderation.subscribeModEvents#eventGroupChatJoinRequest":
 		var v ModerationSubscribeModEvents_EventGroupChatJoinRequest
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -5560,7 +5654,7 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos 
 		return endPos, nil
 	case "chat.bsky.moderation.subscribeModEvents#eventGroupChatJoinRequestApproved":
 		var v ModerationSubscribeModEvents_EventGroupChatJoinRequestApproved
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -5568,7 +5662,7 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos 
 		return endPos, nil
 	case "chat.bsky.moderation.subscribeModEvents#eventGroupChatJoinRequestRejected":
 		var v ModerationSubscribeModEvents_EventGroupChatJoinRequestRejected
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -5576,7 +5670,7 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos 
 		return endPos, nil
 	case "chat.bsky.moderation.subscribeModEvents#eventChatAccepted":
 		var v ModerationSubscribeModEvents_EventChatAccepted
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -5584,7 +5678,7 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos 
 		return endPos, nil
 	case "chat.bsky.moderation.subscribeModEvents#eventGroupChatMemberLeft":
 		var v ModerationSubscribeModEvents_EventGroupChatMemberLeft
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -5592,7 +5686,7 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos 
 		return endPos, nil
 	case "chat.bsky.moderation.subscribeModEvents#eventGroupChatUpdated":
 		var v ModerationSubscribeModEvents_EventGroupChatUpdated
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -5600,14 +5694,18 @@ func (u *ModerationSubscribeModEvents_Message) UnmarshalJSONAt(data []byte, pos 
 		return endPos, nil
 	case "chat.bsky.moderation.subscribeModEvents#eventRateLimitExceeded":
 		var v ModerationSubscribeModEvents_EventRateLimitExceeded
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.ModerationSubscribeModEvents_EventRateLimitExceeded = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }

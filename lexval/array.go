@@ -6,7 +6,7 @@ import (
 	"github.com/jcalabro/atmos/lexicon"
 )
 
-func validateArray(cat *lexicon.Catalog, nsid string, p *path, f *lexicon.Field, val any, errs *[]*ValidationError) {
+func validateArray(cat *lexicon.Catalog, nsid string, p path, f *lexicon.Field, val any, errs *[]*ValidationError) {
 	arr, ok := val.([]any)
 	if !ok {
 		addErr(errs, p, fmt.Sprintf("expected array, got %T", val))

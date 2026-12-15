@@ -16,7 +16,9 @@ const (
 	HashSHA256   uint64 = 0x12 // SHA-256 multihash function code
 )
 
-var base32Lower = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+const base32LowerAlphabet = "abcdefghijklmnopqrstuvwxyz234567"
+
+var base32Lower = base32.NewEncoding(base32LowerAlphabet).WithPadding(base32.NoPadding)
 
 // base32LowerDec maps ASCII byte -> 5-bit value (0..31), or -1 for invalid.
 var base32LowerDec = func() [256]int8 {
@@ -24,12 +26,23 @@ var base32LowerDec = func() [256]int8 {
 	for i := range t {
 		t[i] = -1
 	}
-	const alpha = "abcdefghijklmnopqrstuvwxyz234567"
-	for i := range len(alpha) {
-		t[alpha[i]] = int8(i)
+	for i := range len(base32LowerAlphabet) {
+		t[base32LowerAlphabet[i]] = int8(i)
 	}
 	return t
 }()
+
+func encodeBase32Chunk8(dst []byte, w uint64) {
+	_ = dst[7]
+	dst[0] = base32LowerAlphabet[(w>>35)&0x1f]
+	dst[1] = base32LowerAlphabet[(w>>30)&0x1f]
+	dst[2] = base32LowerAlphabet[(w>>25)&0x1f]
+	dst[3] = base32LowerAlphabet[(w>>20)&0x1f]
+	dst[4] = base32LowerAlphabet[(w>>15)&0x1f]
+	dst[5] = base32LowerAlphabet[(w>>10)&0x1f]
+	dst[6] = base32LowerAlphabet[(w>>5)&0x1f]
+	dst[7] = base32LowerAlphabet[w&0x1f]
+}
 
 // decodeBase32LowerStrict decodes unpadded RFC 4648 base32lower strictly:
 // rejects any character outside [a-z2-7] (including \r and \n), rejects
@@ -239,6 +252,11 @@ func ParseCIDBytes(buf []byte) (CID, error) {
 
 // ParseCIDString parses a CID from a multibase string (expects 'b' prefix for base32lower).
 func ParseCIDString(s string) (CID, error) {
+	if len(s) == 59 && s[0] == 'b' {
+		if c, ok := parseCIDString59(s); ok {
+			return c, nil
+		}
+	}
 	if len(s) == 0 {
 		return CID{}, errors.New("empty CID string")
 	}
@@ -259,6 +277,65 @@ func ParseCIDString(s string) (CID, error) {
 		return CID{}, fmt.Errorf("base32 decode: %w", err)
 	}
 	return ParseCIDBytes(raw[:n])
+}
+
+// parseCIDString59 decodes a canonical 59-char 'b'-prefixed CIDv1 SHA-256 string
+// (dag-cbor or raw) directly into a CID without intermediate stack copies.
+func parseCIDString59(s string) (CID, bool) {
+	_ = s[58]
+	v0 := base32LowerDec[s[1]]
+	v1 := base32LowerDec[s[2]]
+	v2 := base32LowerDec[s[3]]
+	v3 := base32LowerDec[s[4]]
+	v4 := base32LowerDec[s[5]]
+	v5 := base32LowerDec[s[6]]
+	v6 := base32LowerDec[s[7]]
+	v7 := base32LowerDec[s[8]]
+	if (v0 | v1 | v2 | v3 | v4 | v5 | v6 | v7) < 0 {
+		return CID{}, false
+	}
+	b0 := byte(v0<<3) | byte(v1>>2)
+	codec := byte(v1<<6) | byte(v2<<1) | byte(v3>>4)
+	b2 := byte(v3<<4) | byte(v4>>1)
+	b3 := byte(v4<<7) | byte(v5<<2) | byte(v6>>3)
+	if b0 != 0x01 || (codec != 0x71 && codec != 0x55) || b2 != 0x12 || b3 != 0x20 {
+		return CID{}, false
+	}
+
+	var c CID
+	c.codec = codec
+	c.hash[0] = byte(v6<<5) | byte(v7)
+
+	si := 9
+	di := 1
+	for range 6 {
+		x0 := base32LowerDec[s[si]]
+		x1 := base32LowerDec[s[si+1]]
+		x2 := base32LowerDec[s[si+2]]
+		x3 := base32LowerDec[s[si+3]]
+		x4 := base32LowerDec[s[si+4]]
+		x5 := base32LowerDec[s[si+5]]
+		x6 := base32LowerDec[s[si+6]]
+		x7 := base32LowerDec[s[si+7]]
+		if (x0 | x1 | x2 | x3 | x4 | x5 | x6 | x7) < 0 {
+			return CID{}, false
+		}
+		c.hash[di] = byte(x0<<3) | byte(x1>>2)
+		c.hash[di+1] = byte(x1<<6) | byte(x2<<1) | byte(x3>>4)
+		c.hash[di+2] = byte(x3<<4) | byte(x4>>1)
+		c.hash[di+3] = byte(x4<<7) | byte(x5<<2) | byte(x6>>3)
+		c.hash[di+4] = byte(x6<<5) | byte(x7)
+		si += 8
+		di += 5
+	}
+
+	t0 := base32LowerDec[s[57]]
+	t1 := base32LowerDec[s[58]]
+	if (t0|t1) < 0 || t1&0x03 != 0 {
+		return CID{}, false
+	}
+	c.hash[31] = byte(t0<<3) | byte(t1>>2)
+	return c, true
 }
 
 // ParseCIDPrefix parses a CID from the front of buf and returns the CID and the
@@ -359,18 +436,27 @@ func (c CID) AppendBytes(buf []byte) []byte {
 // #142). Here we write the 'b' multibase prefix and the base32 of the fixed
 // 36-byte CID body directly into one output buffer.
 func (c CID) String() string {
-	// CID body: 0x01 (CIDv1), codec, 0x12 (sha-256), 0x20 (len 32), then hash.
-	var raw [36]byte
-	raw[0], raw[1], raw[2], raw[3] = 0x01, c.codec, 0x12, 0x20
-	copy(raw[4:], c.hash[:])
-
-	out := make([]byte, 1+base32Lower.EncodedLen(len(raw)))
+	out := make([]byte, 59)
 	out[0] = 'b'
-	base32Lower.Encode(out[1:], raw[:])
+	// 36-byte CID body: [0x01, codec, 0x12, 0x20, hash[0..31]].
+	// Encode 7 chunks of 40 bits (35 bytes -> 56 chars) + 1 tail byte (2 chars).
+	w0 := uint64(0x01)<<32 | uint64(c.codec)<<24 | 0x122000 | uint64(c.hash[0])
+	encodeBase32Chunk8(out[1:9], w0)
+	encodeBase32Chunk8(out[9:17], binary.BigEndian.Uint64(c.hash[1:9])>>24)
+	encodeBase32Chunk8(out[17:25], binary.BigEndian.Uint64(c.hash[6:14])>>24)
+	encodeBase32Chunk8(out[25:33], binary.BigEndian.Uint64(c.hash[11:19])>>24)
+	encodeBase32Chunk8(out[33:41], binary.BigEndian.Uint64(c.hash[16:24])>>24)
+	encodeBase32Chunk8(out[41:49], binary.BigEndian.Uint64(c.hash[21:29])>>24)
+	wLast := binary.BigEndian.Uint64(c.hash[24:32])
+	encodeBase32Chunk8(out[49:57], wLast>>8)
+	b35 := byte(wLast)
+	out[57] = base32LowerAlphabet[b35>>3]
+	out[58] = base32LowerAlphabet[(b35<<2)&0x1f]
+
 	// out is freshly allocated, fully written, and never mutated or aliased
 	// after this point, so the zero-copy string view is safe — the same pattern
 	// already used by aliasString/ReadText in this package.
-	return unsafe.String(&out[0], len(out))
+	return unsafe.String(&out[0], 59)
 }
 
 // Defined returns true if this CID has been set.

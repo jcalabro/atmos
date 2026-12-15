@@ -5,6 +5,7 @@ package ozone
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	comatproto "github.com/jcalabro/atmos/api/comatproto"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
@@ -35,7 +36,16 @@ var (
 )
 
 func (s *ModerationEmitEvent_Input) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *ModerationEmitEvent_Input) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationEmitEvent_Input) AppendJSON(buf []byte) ([]byte, error) {
@@ -170,12 +180,12 @@ func (s *ModerationEmitEvent_Input) UnmarshalJSONAt(data []byte, pos int) (int, 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -271,6 +281,7 @@ func (s *ModerationEmitEvent_Input) UnmarshalJSONAt(data []byte, pos int) (int, 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -290,7 +301,7 @@ var (
 )
 
 func (s *ModerationEmitEvent_Input) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationEmitEvent_Input) AppendCBOR(buf []byte) ([]byte, error) {
@@ -460,19 +471,17 @@ func (s *ModerationEmitEvent_Input) UnmarshalCBORAt(data []byte, pos int) (int, 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -623,6 +632,15 @@ func (u ModerationEmitEvent_Input_Subject) MarshalJSON() ([]byte, error) {
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u ModerationEmitEvent_Input_Subject) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u ModerationEmitEvent_Input_Subject) AppendJSON(buf []byte) ([]byte, error) {
 	if u.AdminDefs_RepoRef.HasVal() {
 		v := *u.AdminDefs_RepoRef.Val()
@@ -646,18 +664,14 @@ func (u *ModerationEmitEvent_Input_Subject) UnmarshalJSON(data []byte) error {
 }
 
 func (u *ModerationEmitEvent_Input_Subject) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "com.atproto.admin.defs#repoRef":
 		var v comatproto.AdminDefs_RepoRef
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -665,14 +679,18 @@ func (u *ModerationEmitEvent_Input_Subject) UnmarshalJSONAt(data []byte, pos int
 		return endPos, nil
 	case "com.atproto.repo.strongRef":
 		var v comatproto.RepoStrongRef
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.RepoStrongRef = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -773,6 +791,15 @@ type ModerationEmitEvent_Input_Event struct {
 
 func (u ModerationEmitEvent_Input_Event) MarshalJSON() ([]byte, error) {
 	return u.AppendJSON(make([]byte, 0, 256))
+}
+
+func (u ModerationEmitEvent_Input_Event) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (u ModerationEmitEvent_Input_Event) AppendJSON(buf []byte) ([]byte, error) {
@@ -913,18 +940,14 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSON(data []byte) error {
 }
 
 func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "tools.ozone.moderation.defs#modEventTakedown":
 		var v ModerationDefs_ModEventTakedown
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -932,7 +955,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventAcknowledge":
 		var v ModerationDefs_ModEventAcknowledge
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -940,7 +963,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventEscalate":
 		var v ModerationDefs_ModEventEscalate
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -948,7 +971,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventComment":
 		var v ModerationDefs_ModEventComment
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -956,7 +979,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventLabel":
 		var v ModerationDefs_ModEventLabel
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -964,7 +987,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventReport":
 		var v ModerationDefs_ModEventReport
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -972,7 +995,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventMute":
 		var v ModerationDefs_ModEventMute
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -980,7 +1003,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventUnmute":
 		var v ModerationDefs_ModEventUnmute
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -988,7 +1011,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventMuteReporter":
 		var v ModerationDefs_ModEventMuteReporter
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -996,7 +1019,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventUnmuteReporter":
 		var v ModerationDefs_ModEventUnmuteReporter
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1004,7 +1027,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventReverseTakedown":
 		var v ModerationDefs_ModEventReverseTakedown
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1012,7 +1035,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventResolveAppeal":
 		var v ModerationDefs_ModEventResolveAppeal
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1020,7 +1043,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventEmail":
 		var v ModerationDefs_ModEventEmail
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1028,7 +1051,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventDivert":
 		var v ModerationDefs_ModEventDivert
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1036,7 +1059,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventTag":
 		var v ModerationDefs_ModEventTag
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1044,7 +1067,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#accountEvent":
 		var v ModerationDefs_AccountEvent
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1052,7 +1075,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#identityEvent":
 		var v ModerationDefs_IdentityEvent
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1060,7 +1083,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#recordEvent":
 		var v ModerationDefs_RecordEvent
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1068,7 +1091,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventPriorityScore":
 		var v ModerationDefs_ModEventPriorityScore
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1076,7 +1099,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#ageAssuranceEvent":
 		var v ModerationDefs_AgeAssuranceEvent
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1084,7 +1107,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#ageAssuranceOverrideEvent":
 		var v ModerationDefs_AgeAssuranceOverrideEvent
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1092,7 +1115,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#ageAssurancePurgeEvent":
 		var v ModerationDefs_AgeAssurancePurgeEvent
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1100,7 +1123,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#revokeAccountCredentialsEvent":
 		var v ModerationDefs_RevokeAccountCredentialsEvent
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1108,7 +1131,7 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#scheduleTakedownEvent":
 		var v ModerationDefs_ScheduleTakedownEvent
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1116,14 +1139,18 @@ func (u *ModerationEmitEvent_Input_Event) UnmarshalJSONAt(data []byte, pos int) 
 		return endPos, nil
 	case "tools.ozone.moderation.defs#cancelScheduledTakedownEvent":
 		var v ModerationDefs_CancelScheduledTakedownEvent
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.ModerationDefs_CancelScheduledTakedownEvent = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -1542,6 +1569,15 @@ func (u ModerationEmitEvent_ReportAction_Subjects) MarshalJSON() ([]byte, error)
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u ModerationEmitEvent_ReportAction_Subjects) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u ModerationEmitEvent_ReportAction_Subjects) AppendJSON(buf []byte) ([]byte, error) {
 	if u.AdminDefs_RepoRef.HasVal() {
 		v := *u.AdminDefs_RepoRef.Val()
@@ -1565,18 +1601,14 @@ func (u *ModerationEmitEvent_ReportAction_Subjects) UnmarshalJSON(data []byte) e
 }
 
 func (u *ModerationEmitEvent_ReportAction_Subjects) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "com.atproto.admin.defs#repoRef":
 		var v comatproto.AdminDefs_RepoRef
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1584,14 +1616,18 @@ func (u *ModerationEmitEvent_ReportAction_Subjects) UnmarshalJSONAt(data []byte,
 		return endPos, nil
 	case "com.atproto.repo.strongRef":
 		var v comatproto.RepoStrongRef
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.RepoStrongRef = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -1674,7 +1710,7 @@ var (
 )
 
 func (s *ModerationEmitEvent_ReportAction) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationEmitEvent_ReportAction) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1843,19 +1879,17 @@ func (s *ModerationEmitEvent_ReportAction) UnmarshalCBORAt(data []byte, pos int)
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -2059,7 +2093,16 @@ var (
 )
 
 func (s *ModerationEmitEvent_ReportAction) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationEmitEvent_ReportAction) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationEmitEvent_ReportAction) AppendJSON(buf []byte) ([]byte, error) {
@@ -2203,12 +2246,12 @@ func (s *ModerationEmitEvent_ReportAction) UnmarshalJSONAt(data []byte, pos int)
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2384,6 +2427,7 @@ func (s *ModerationEmitEvent_ReportAction) UnmarshalJSONAt(data []byte, pos int)
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)

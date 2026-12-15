@@ -5,6 +5,7 @@ package ozone
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	comatproto "github.com/jcalabro/atmos/api/comatproto"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
@@ -37,6 +38,15 @@ func (u ModerationEmitEvents_FailedEvent_Subject) MarshalJSON() ([]byte, error) 
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u ModerationEmitEvents_FailedEvent_Subject) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u ModerationEmitEvents_FailedEvent_Subject) AppendJSON(buf []byte) ([]byte, error) {
 	if u.AdminDefs_RepoRef.HasVal() {
 		v := *u.AdminDefs_RepoRef.Val()
@@ -60,18 +70,14 @@ func (u *ModerationEmitEvents_FailedEvent_Subject) UnmarshalJSON(data []byte) er
 }
 
 func (u *ModerationEmitEvents_FailedEvent_Subject) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "com.atproto.admin.defs#repoRef":
 		var v comatproto.AdminDefs_RepoRef
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -79,14 +85,18 @@ func (u *ModerationEmitEvents_FailedEvent_Subject) UnmarshalJSONAt(data []byte, 
 		return endPos, nil
 	case "com.atproto.repo.strongRef":
 		var v comatproto.RepoStrongRef
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.RepoStrongRef = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -239,19 +249,17 @@ func (s *ModerationEmitEvents_FailedEvent) UnmarshalCBORAt(data []byte, pos int)
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -328,7 +336,16 @@ var (
 )
 
 func (s *ModerationEmitEvents_FailedEvent) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationEmitEvents_FailedEvent) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationEmitEvents_FailedEvent) AppendJSON(buf []byte) ([]byte, error) {
@@ -402,12 +419,12 @@ func (s *ModerationEmitEvents_FailedEvent) UnmarshalJSONAt(data []byte, pos int)
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -443,6 +460,7 @@ func (s *ModerationEmitEvents_FailedEvent) UnmarshalJSONAt(data []byte, pos int)
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -466,6 +484,15 @@ var (
 
 func (s *ModerationEmitEvents_Output) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *ModerationEmitEvents_Output) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationEmitEvents_Output) AppendJSON(buf []byte) ([]byte, error) {
@@ -547,12 +574,12 @@ func (s *ModerationEmitEvents_Output) UnmarshalJSONAt(data []byte, pos int) (int
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -618,6 +645,7 @@ func (s *ModerationEmitEvents_Output) UnmarshalJSONAt(data []byte, pos int) (int
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -711,19 +739,17 @@ func (s *ModerationEmitEvents_Output) UnmarshalCBORAt(data []byte, pos int) (int
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -825,7 +851,16 @@ var (
 )
 
 func (s *ModerationEmitEvents_Input) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationEmitEvents_Input) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationEmitEvents_Input) AppendJSON(buf []byte) ([]byte, error) {
@@ -925,12 +960,12 @@ func (s *ModerationEmitEvents_Input) UnmarshalJSONAt(data []byte, pos int) (int,
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -993,6 +1028,7 @@ func (s *ModerationEmitEvents_Input) UnmarshalJSONAt(data []byte, pos int) (int,
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1009,7 +1045,7 @@ var (
 )
 
 func (s *ModerationEmitEvents_Input) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationEmitEvents_Input) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1121,19 +1157,17 @@ func (s *ModerationEmitEvents_Input) UnmarshalCBORAt(data []byte, pos int) (int,
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -1246,6 +1280,15 @@ func (u ModerationEmitEvents_Input_Event) MarshalJSON() ([]byte, error) {
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u ModerationEmitEvents_Input_Event) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u ModerationEmitEvents_Input_Event) AppendJSON(buf []byte) ([]byte, error) {
 	if u.ModerationDefs_ModEventTakedown.HasVal() {
 		v := *u.ModerationDefs_ModEventTakedown.Val()
@@ -1304,18 +1347,14 @@ func (u *ModerationEmitEvents_Input_Event) UnmarshalJSON(data []byte) error {
 }
 
 func (u *ModerationEmitEvents_Input_Event) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "tools.ozone.moderation.defs#modEventTakedown":
 		var v ModerationDefs_ModEventTakedown
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1323,7 +1362,7 @@ func (u *ModerationEmitEvents_Input_Event) UnmarshalJSONAt(data []byte, pos int)
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventAcknowledge":
 		var v ModerationDefs_ModEventAcknowledge
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1331,7 +1370,7 @@ func (u *ModerationEmitEvents_Input_Event) UnmarshalJSONAt(data []byte, pos int)
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventLabel":
 		var v ModerationDefs_ModEventLabel
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1339,7 +1378,7 @@ func (u *ModerationEmitEvents_Input_Event) UnmarshalJSONAt(data []byte, pos int)
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventReport":
 		var v ModerationDefs_ModEventReport
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1347,7 +1386,7 @@ func (u *ModerationEmitEvents_Input_Event) UnmarshalJSONAt(data []byte, pos int)
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventReverseTakedown":
 		var v ModerationDefs_ModEventReverseTakedown
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1355,7 +1394,7 @@ func (u *ModerationEmitEvents_Input_Event) UnmarshalJSONAt(data []byte, pos int)
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventResolveAppeal":
 		var v ModerationDefs_ModEventResolveAppeal
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1363,7 +1402,7 @@ func (u *ModerationEmitEvents_Input_Event) UnmarshalJSONAt(data []byte, pos int)
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventEmail":
 		var v ModerationDefs_ModEventEmail
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1371,7 +1410,7 @@ func (u *ModerationEmitEvents_Input_Event) UnmarshalJSONAt(data []byte, pos int)
 		return endPos, nil
 	case "tools.ozone.moderation.defs#modEventTag":
 		var v ModerationDefs_ModEventTag
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1379,14 +1418,18 @@ func (u *ModerationEmitEvents_Input_Event) UnmarshalJSONAt(data []byte, pos int)
 		return endPos, nil
 	case "tools.ozone.moderation.defs#revokeAccountCredentialsEvent":
 		var v ModerationDefs_RevokeAccountCredentialsEvent
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.ModerationDefs_RevokeAccountCredentialsEvent = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -1590,6 +1633,15 @@ func (u ModerationEmitEvents_SubjectEntry_Subject) MarshalJSON() ([]byte, error)
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u ModerationEmitEvents_SubjectEntry_Subject) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u ModerationEmitEvents_SubjectEntry_Subject) AppendJSON(buf []byte) ([]byte, error) {
 	if u.AdminDefs_RepoRef.HasVal() {
 		v := *u.AdminDefs_RepoRef.Val()
@@ -1613,18 +1665,14 @@ func (u *ModerationEmitEvents_SubjectEntry_Subject) UnmarshalJSON(data []byte) e
 }
 
 func (u *ModerationEmitEvents_SubjectEntry_Subject) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "com.atproto.admin.defs#repoRef":
 		var v comatproto.AdminDefs_RepoRef
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -1632,14 +1680,18 @@ func (u *ModerationEmitEvents_SubjectEntry_Subject) UnmarshalJSONAt(data []byte,
 		return endPos, nil
 	case "com.atproto.repo.strongRef":
 		var v comatproto.RepoStrongRef
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.RepoStrongRef = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -1718,7 +1770,7 @@ var (
 )
 
 func (s *ModerationEmitEvents_SubjectEntry) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *ModerationEmitEvents_SubjectEntry) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1836,19 +1888,17 @@ func (s *ModerationEmitEvents_SubjectEntry) UnmarshalCBORAt(data []byte, pos int
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -1968,7 +2018,16 @@ var (
 )
 
 func (s *ModerationEmitEvents_SubjectEntry) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *ModerationEmitEvents_SubjectEntry) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ModerationEmitEvents_SubjectEntry) AppendJSON(buf []byte) ([]byte, error) {
@@ -2068,12 +2127,12 @@ func (s *ModerationEmitEvents_SubjectEntry) UnmarshalJSONAt(data []byte, pos int
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2145,6 +2204,7 @@ func (s *ModerationEmitEvents_SubjectEntry) UnmarshalJSONAt(data []byte, pos int
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)

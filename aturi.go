@@ -22,13 +22,6 @@ func ParseATURI(raw string) (ATURI, error) {
 		return "", syntaxErr("ATURI", raw, "must start with \"at://\" or \"at:space/\"")
 	}
 
-	// Reject query and fragment by scanning for ? or #.
-	for i := 5; i < len(raw); i++ {
-		if raw[i] == '?' || raw[i] == '#' {
-			return "", syntaxErr("ATURI", raw, "query and fragment not allowed")
-		}
-	}
-
 	rest := raw[5:]
 	if len(rest) == 0 {
 		return "", syntaxErr("ATURI", raw, "empty authority")
@@ -44,6 +37,9 @@ func ParseATURI(raw string) (ATURI, error) {
 	}
 
 	if _, err := ParseATIdentifier(authority); err != nil {
+		if hasQueryOrFragment(rest) {
+			return "", syntaxErr("ATURI", raw, "query and fragment not allowed")
+		}
 		return "", syntaxErr("ATURI", raw, "invalid authority: "+err.Error())
 	}
 
@@ -67,6 +63,9 @@ func ParseATURI(raw string) (ATURI, error) {
 	}
 
 	if _, err := ParseNSID(collection); err != nil {
+		if hasQueryOrFragment(afterAuth) {
+			return "", syntaxErr("ATURI", raw, "query and fragment not allowed")
+		}
 		return "", syntaxErr("ATURI", raw, "invalid collection: "+err.Error())
 	}
 
@@ -82,34 +81,50 @@ func ParseATURI(raw string) (ATURI, error) {
 
 	// Reject additional path segments.
 	if strings.IndexByte(afterColl, '/') >= 0 {
+		if hasQueryOrFragment(afterColl) {
+			return "", syntaxErr("ATURI", raw, "query and fragment not allowed")
+		}
 		return "", syntaxErr("ATURI", raw, "too many path segments")
 	}
 
 	if _, err := ParseRecordKey(afterColl); err != nil {
+		if hasQueryOrFragment(afterColl) {
+			return "", syntaxErr("ATURI", raw, "query and fragment not allowed")
+		}
 		return "", syntaxErr("ATURI", raw, "invalid record key: "+err.Error())
 	}
 
 	return ATURI(raw), nil
 }
 
-func parseSpaceATURI(raw string) (ATURI, error) {
-	for i := len(spaceURIPrefix); i < len(raw); i++ {
-		if raw[i] == '?' || raw[i] == '#' {
-			return "", syntaxErr("ATURI", raw, "query and fragment not allowed")
+func hasQueryOrFragment(s string) bool {
+	for i := range len(s) {
+		if s[i] == '?' || s[i] == '#' {
+			return true
 		}
 	}
+	return false
+}
 
+func parseSpaceATURI(raw string) (ATURI, error) {
 	rest := raw[len(spaceURIPrefix):]
+	fail := func(reason string) (ATURI, error) {
+		if hasQueryOrFragment(rest) {
+			return "", syntaxErr("ATURI", raw, "query and fragment not allowed")
+		}
+		return "", syntaxErr("ATURI", raw, reason)
+	}
+
 	s1 := strings.IndexByte(rest, '/')
 	if s1 <= 0 {
-		return "", syntaxErr("ATURI", raw, "space URI requires 3 or 6 segments")
+		return fail("space URI requires 3 or 6 segments")
 	}
 	spaceDID := rest[:s1]
 	afterDID := rest[s1+1:]
 
 	s2 := strings.IndexByte(afterDID, '/')
 	if s2 <= 0 {
-		return "", syntaxErr("ATURI", raw, "space URI requires 3 or 6 segments")
+		return fail("space URI requires 3 or 6 segments")
 	}
 	spaceType := afterDID[:s2]
 	afterType := afterDID[s2+1:]
@@ -122,17 +137,17 @@ func parseSpaceATURI(raw string) (ATURI, error) {
 		skey = afterType[:s3]
 	}
 	if len(skey) == 0 {
-		return "", syntaxErr("ATURI", raw, "empty skey segment")
+		return fail("empty skey segment")
 	}
 
 	if _, err := ParseDID(spaceDID); err != nil {
-		return "", syntaxErr("ATURI", raw, "invalid spaceDid: "+err.Error())
+		return fail("invalid spaceDid: " + err.Error())
 	}
 	if _, err := ParseNSID(spaceType); err != nil {
-		return "", syntaxErr("ATURI", raw, "invalid spaceType: "+err.Error())
+		return fail("invalid spaceType: " + err.Error())
 	}
 	if _, err := ParseRecordKey(skey); err != nil {
-		return "", syntaxErr("ATURI", raw, "invalid skey: "+err.Error())
+		return fail("invalid skey: " + err.Error())
 	}
 
 	if s3 < 0 {
@@ -141,38 +156,38 @@ func parseSpaceATURI(raw string) (ATURI, error) {
 
 	afterSkey := afterType[s3+1:]
 	if len(afterSkey) == 0 {
-		return "", syntaxErr("ATURI", raw, "trailing slash not allowed")
+		return fail("trailing slash not allowed")
 	}
 
 	s4 := strings.IndexByte(afterSkey, '/')
 	if s4 <= 0 {
-		return "", syntaxErr("ATURI", raw, "space URI requires 3 or 6 segments")
+		return fail("space URI requires 3 or 6 segments")
 	}
 	authorDID := afterSkey[:s4]
 	afterAuthor := afterSkey[s4+1:]
 
 	s5 := strings.IndexByte(afterAuthor, '/')
 	if s5 <= 0 {
-		return "", syntaxErr("ATURI", raw, "space URI requires 3 or 6 segments")
+		return fail("space URI requires 3 or 6 segments")
 	}
 	collection := afterAuthor[:s5]
 	rkey := afterAuthor[s5+1:]
 
 	if len(rkey) == 0 {
-		return "", syntaxErr("ATURI", raw, "trailing slash not allowed")
+		return fail("trailing slash not allowed")
 	}
 	if strings.IndexByte(rkey, '/') >= 0 {
-		return "", syntaxErr("ATURI", raw, "too many path segments")
+		return fail("too many path segments")
 	}
 
 	if _, err := ParseDID(authorDID); err != nil {
-		return "", syntaxErr("ATURI", raw, "invalid authorDid: "+err.Error())
+		return fail("invalid authorDid: " + err.Error())
 	}
 	if _, err := ParseNSID(collection); err != nil {
-		return "", syntaxErr("ATURI", raw, "invalid collection: "+err.Error())
+		return fail("invalid collection: " + err.Error())
 	}
 	if _, err := ParseRecordKey(rkey); err != nil {
-		return "", syntaxErr("ATURI", raw, "invalid rkey: "+err.Error())
+		return fail("invalid rkey: " + err.Error())
 	}
 
 	return ATURI(raw), nil

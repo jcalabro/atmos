@@ -4,6 +4,7 @@ package bsky
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	comatproto "github.com/jcalabro/atmos/api/comatproto"
 	"github.com/jcalabro/atmos/cbor"
 	"github.com/jcalabro/atmos/xrpc"
@@ -38,7 +39,7 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereExploreTab_AnnouncementBanner) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *UnspeccedGetAtmosphereExploreTab_AnnouncementBanner) AppendCBOR(buf []byte) ([]byte, error) {
@@ -163,19 +164,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_AnnouncementBanner) UnmarshalCBORAt(da
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 2:
@@ -339,7 +338,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereExploreTab_AnnouncementBanner) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *UnspeccedGetAtmosphereExploreTab_AnnouncementBanner) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereExploreTab_AnnouncementBanner) AppendJSON(buf []byte) ([]byte, error) {
@@ -443,12 +451,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_AnnouncementBanner) UnmarshalJSONAt(da
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -558,6 +566,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_AnnouncementBanner) UnmarshalJSONAt(da
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -598,7 +607,7 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereExploreTab_AppCard) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *UnspeccedGetAtmosphereExploreTab_AppCard) AppendCBOR(buf []byte) ([]byte, error) {
@@ -777,19 +786,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_AppCard) UnmarshalCBORAt(data []byte, 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 2:
@@ -1025,7 +1032,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereExploreTab_AppCard) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *UnspeccedGetAtmosphereExploreTab_AppCard) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereExploreTab_AppCard) AppendJSON(buf []byte) ([]byte, error) {
@@ -1162,12 +1178,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_AppCard) UnmarshalJSONAt(data []byte, 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1319,6 +1335,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_AppCard) UnmarshalJSONAt(data []byte, 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1347,7 +1364,7 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereExploreTab_ArticleItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *UnspeccedGetAtmosphereExploreTab_ArticleItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1470,19 +1487,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_ArticleItem) UnmarshalCBORAt(data []by
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -1589,7 +1604,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereExploreTab_ArticleItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *UnspeccedGetAtmosphereExploreTab_ArticleItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereExploreTab_ArticleItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -1689,12 +1713,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_ArticleItem) UnmarshalJSONAt(data []by
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1744,6 +1768,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_ArticleItem) UnmarshalJSONAt(data []by
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1840,19 +1865,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_ArticleList) UnmarshalCBORAt(data []by
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -1930,6 +1953,15 @@ func (s *UnspeccedGetAtmosphereExploreTab_ArticleList) MarshalJSON() ([]byte, er
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *UnspeccedGetAtmosphereExploreTab_ArticleList) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *UnspeccedGetAtmosphereExploreTab_ArticleList) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -2000,12 +2032,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_ArticleList) UnmarshalJSONAt(data []by
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2058,6 +2090,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_ArticleList) UnmarshalJSONAt(data []by
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2145,19 +2178,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_GalleryItem) UnmarshalCBORAt(data []by
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -2225,6 +2256,15 @@ func (s *UnspeccedGetAtmosphereExploreTab_GalleryItem) MarshalJSON() ([]byte, er
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *UnspeccedGetAtmosphereExploreTab_GalleryItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *UnspeccedGetAtmosphereExploreTab_GalleryItem) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -2288,12 +2328,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_GalleryItem) UnmarshalJSONAt(data []by
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2315,6 +2355,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_GalleryItem) UnmarshalJSONAt(data []by
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2411,19 +2452,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_GalleryList) UnmarshalCBORAt(data []by
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -2501,6 +2540,15 @@ func (s *UnspeccedGetAtmosphereExploreTab_GalleryList) MarshalJSON() ([]byte, er
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *UnspeccedGetAtmosphereExploreTab_GalleryList) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *UnspeccedGetAtmosphereExploreTab_GalleryList) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -2571,12 +2619,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_GalleryList) UnmarshalJSONAt(data []by
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2629,6 +2677,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_GalleryList) UnmarshalJSONAt(data []by
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2657,7 +2706,7 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereExploreTab_LivestreamItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *UnspeccedGetAtmosphereExploreTab_LivestreamItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -2780,19 +2829,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_LivestreamItem) UnmarshalCBORAt(data [
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -2899,7 +2946,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereExploreTab_LivestreamItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *UnspeccedGetAtmosphereExploreTab_LivestreamItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereExploreTab_LivestreamItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -2999,12 +3055,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_LivestreamItem) UnmarshalJSONAt(data [
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3054,6 +3110,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_LivestreamItem) UnmarshalJSONAt(data [
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3150,19 +3207,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_LivestreamList) UnmarshalCBORAt(data [
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -3240,6 +3295,15 @@ func (s *UnspeccedGetAtmosphereExploreTab_LivestreamList) MarshalJSON() ([]byte,
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *UnspeccedGetAtmosphereExploreTab_LivestreamList) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *UnspeccedGetAtmosphereExploreTab_LivestreamList) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -3310,12 +3374,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_LivestreamList) UnmarshalJSONAt(data [
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3368,6 +3432,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_LivestreamList) UnmarshalJSONAt(data [
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3386,7 +3451,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereExploreTab_Output) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *UnspeccedGetAtmosphereExploreTab_Output) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereExploreTab_Output) AppendJSON(buf []byte) ([]byte, error) {
@@ -3516,12 +3590,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_Output) UnmarshalJSONAt(data []byte, p
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3594,6 +3668,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_Output) UnmarshalJSONAt(data []byte, p
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3612,7 +3687,7 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereExploreTab_Output) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *UnspeccedGetAtmosphereExploreTab_Output) AppendCBOR(buf []byte) ([]byte, error) {
@@ -3770,19 +3845,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_Output) UnmarshalCBORAt(data []byte, p
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -4020,19 +4093,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_PublicationItem) UnmarshalCBORAt(data 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -4100,6 +4171,15 @@ func (s *UnspeccedGetAtmosphereExploreTab_PublicationItem) MarshalJSON() ([]byte
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *UnspeccedGetAtmosphereExploreTab_PublicationItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *UnspeccedGetAtmosphereExploreTab_PublicationItem) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -4163,12 +4243,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_PublicationItem) UnmarshalJSONAt(data 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -4190,6 +4270,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_PublicationItem) UnmarshalJSONAt(data 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -4286,19 +4367,17 @@ func (s *UnspeccedGetAtmosphereExploreTab_PublicationList) UnmarshalCBORAt(data 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -4376,6 +4455,15 @@ func (s *UnspeccedGetAtmosphereExploreTab_PublicationList) MarshalJSON() ([]byte
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *UnspeccedGetAtmosphereExploreTab_PublicationList) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *UnspeccedGetAtmosphereExploreTab_PublicationList) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -4446,12 +4534,12 @@ func (s *UnspeccedGetAtmosphereExploreTab_PublicationList) UnmarshalJSONAt(data 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -4504,6 +4592,7 @@ func (s *UnspeccedGetAtmosphereExploreTab_PublicationList) UnmarshalJSONAt(data 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)

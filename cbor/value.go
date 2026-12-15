@@ -22,36 +22,32 @@ func CheckTrailingData(pos, dataLen int) error {
 // Marshal encodes a Go value to DAG-CBOR bytes.
 // Supported types: nil, bool, int64, int, float64, string, []byte, CID, []any, map[string]any.
 func Marshal(v any) ([]byte, error) {
-	buf := make([]byte, 0, estimateCBORSize(v))
-	return appendValue(buf, v)
+	return appendValue(make([]byte, 0, shallowCBORCap(v)), v)
 }
 
-// estimateCBORSize computes a tight size estimate for v so Marshal can allocate
-// its output buffer once in the common case.
-func estimateCBORSize(v any) int {
+// shallowCBORCap returns an O(1) buffer capacity hint without traversing maps or slices.
+func shallowCBORCap(v any) int {
 	switch val := v.(type) {
 	case nil, bool:
 		return 1
 	case int64, int, float64:
 		return 9
 	case string:
-		return 3 + len(val)
+		return 5 + len(val)
 	case []byte:
-		return 3 + len(val)
+		return 5 + len(val)
 	case CID:
 		return 41
 	case []any:
-		n := 3
-		for _, item := range val {
-			n += estimateCBORSize(item)
+		if len(val) == 0 {
+			return 1
 		}
-		return n
+		return 16 + len(val)*32
 	case map[string]any:
-		n := 3
-		for k, item := range val {
-			n += 2 + len(k) + estimateCBORSize(item)
+		if len(val) == 0 {
+			return 1
 		}
-		return n
+		return 64 + len(val)*56
 	default:
 		return 64
 	}
@@ -116,36 +112,38 @@ func appendSortedMap(buf []byte, m map[string]any) ([]byte, error) {
 		}
 	}
 
-	var stackKeys [16]string
-	var keys []string
-	if n <= len(stackKeys) {
-		keys = stackKeys[:0]
+	var stackPairs [16]MapPair
+	var pairs []MapPair
+	if n <= len(stackPairs) {
+		pairs = stackPairs[:0]
 	} else {
-		keys = make([]string, 0, n)
+		pairs = make([]MapPair, 0, n)
 	}
-	for k := range m {
-		keys = append(keys, k)
+	for k, v := range m {
+		pairs = append(pairs, MapPair{Key: k, Value: v})
 	}
 	if n <= 16 {
 		// Insertion sort is zero-allocation and faster than pdqsort for small maps.
-		for i := 1; i < len(keys); i++ {
-			cur := keys[i]
+		for i := 1; i < len(pairs); i++ {
+			cur := pairs[i]
 			j := i - 1
-			for j >= 0 && compareCBORKeys(keys[j], cur) > 0 {
-				keys[j+1] = keys[j]
+			for j >= 0 && compareCBORKeys(pairs[j].Key, cur.Key) > 0 {
+				pairs[j+1] = pairs[j]
 				j--
 			}
-			keys[j+1] = cur
+			pairs[j+1] = cur
 		}
 	} else {
-		slices.SortFunc(keys, compareCBORKeys)
+		slices.SortFunc(pairs, func(a, b MapPair) int {
+			return compareCBORKeys(a.Key, b.Key)
+		})
 	}
 
 	buf = AppendMapHeader(buf, uint64(n))
-	for _, k := range keys {
-		buf = AppendText(buf, k)
+	for _, p := range pairs {
+		buf = AppendText(buf, p.Key)
 		var err error
-		buf, err = appendValue(buf, m[k])
+		buf, err = appendValue(buf, p.Value)
 		if err != nil {
 			return nil, err
 		}
@@ -160,8 +158,93 @@ func appendSortedMap(buf []byte, m map[string]any) ([]byte, error) {
 // The returned value owns its memory: text strings and byte strings are copied
 // out of data, so the caller may reuse or free data afterwards. For a zero-copy
 // decode when data outlives the result, see UnmarshalNoCopy.
+// Pre-boxed any interface values for common ATProto string values, avoiding
+// both string byte copies and runtime.convTstring interface-boxing allocations
+// during Unmarshal.
+var (
+	anyStrEmpty        any = ""
+	anyStrLangEn       any = "en"
+	anyStrLangJa       any = "ja"
+	anyStrLangPt       any = "pt"
+	anyStrLangEs       any = "es"
+	anyStrLangFr       any = "fr"
+	anyStrLangDe       any = "de"
+	anyStrLangKo       any = "ko"
+	anyStrBlob         any = "blob"
+	anyStrFeedPost     any = "app.bsky.feed.post"
+	anyStrFeedLike     any = "app.bsky.feed.like"
+	anyStrFeedRepost   any = "app.bsky.feed.repost"
+	anyStrGraphFollow  any = "app.bsky.graph.follow"
+	anyStrGraphBlock   any = "app.bsky.graph.block"
+	anyStrActorProfile any = "app.bsky.actor.profile"
+)
+
+func internCommonAnyString(b []byte) (any, bool) {
+	switch len(b) {
+	case 0:
+		return anyStrEmpty, true
+	case 2:
+		switch string(b) {
+		case "en":
+			return anyStrLangEn, true
+		case "ja":
+			return anyStrLangJa, true
+		case "pt":
+			return anyStrLangPt, true
+		case "es":
+			return anyStrLangEs, true
+		case "fr":
+			return anyStrLangFr, true
+		case "de":
+			return anyStrLangDe, true
+		case "ko":
+			return anyStrLangKo, true
+		}
+	case 4:
+		if string(b) == "blob" {
+			return anyStrBlob, true
+		}
+	case 18:
+		switch string(b) {
+		case "app.bsky.feed.post":
+			return anyStrFeedPost, true
+		case "app.bsky.feed.like":
+			return anyStrFeedLike, true
+		}
+	case 19:
+		if string(b) == "app.bsky.graph.block" {
+			return anyStrGraphBlock, true
+		}
+	case 20:
+		switch string(b) {
+		case "app.bsky.feed.repost":
+			return anyStrFeedRepost, true
+		case "app.bsky.graph.follow":
+			return anyStrGraphFollow, true
+		}
+	case 22:
+		if string(b) == "app.bsky.actor.profile" {
+			return anyStrActorProfile, true
+		}
+	}
+	return nil, false
+}
+
 func Unmarshal(data []byte) (any, error) {
-	return unmarshal(data, false)
+	if len(data) == 0 {
+		return nil, errors.New("cbor: empty input")
+	}
+	// For typical record-sized payloads (<= 4 KiB) with multi-byte content,
+	// clone data once up front and decode strings/3-index byte slices out of
+	// the owned clone. This preserves 100% independence from the caller's
+	// input buffer while collapsing dozens of per-string heap allocations into
+	// a single contiguous allocation.
+	if len(data) > 1 && len(data) <= 4096 {
+		cloned := make([]byte, len(data))
+		copy(cloned, data)
+		return unmarshal(cloned, true, true)
+	}
+	return unmarshal(data, false, true)
 }
 
 // UnmarshalNoCopy is like Unmarshal but returns string and []byte values that
@@ -180,14 +263,14 @@ func Unmarshal(data []byte) (any, error) {
 // This mirrors the ReadBytesNoCopy / streaming buffer-aliasing pattern already
 // used elsewhere in this package for hot decode paths over a stable buffer.
 func UnmarshalNoCopy(data []byte) (any, error) {
-	return unmarshal(data, true)
+	return unmarshal(data, true, false)
 }
 
-func unmarshal(data []byte, nocopy bool) (any, error) {
+func unmarshal(data []byte, nocopy bool, intern bool) (any, error) {
 	if len(data) == 0 {
 		return nil, errors.New("cbor: empty input")
 	}
-	val, pos, err := unmarshalValue(data, 0, 0, nocopy)
+	val, pos, err := unmarshalValue(data, 0, 0, nocopy, intern)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +296,7 @@ func aliasString(b []byte, nocopy bool) string {
 // unmarshalValue decodes a single DAG-CBOR value at position pos using
 // position-tracking. When nocopy is true, text/byte strings alias data rather
 // than being copied (see UnmarshalNoCopy).
-func unmarshalValue(data []byte, pos int, depth int, nocopy bool) (any, int, error) {
+func unmarshalValue(data []byte, pos int, depth int, nocopy bool, intern bool) (any, int, error) {
 	depth++
 	if depth > MaxDepth {
 		return nil, 0, fmt.Errorf("cbor: exceeded max nesting depth of %d", MaxDepth)
@@ -263,8 +346,16 @@ func unmarshalValue(data []byte, pos int, depth int, nocopy bool) (any, int, err
 		}
 		end := newPos + int(val)
 		b := data[newPos:end]
+		if len(b) == 0 {
+			return anyStrEmpty, end, nil
+		}
 		if !isValidUTF8(b) {
 			return nil, 0, errors.New("cbor: text string contains invalid UTF-8")
+		}
+		if intern {
+			if v, ok := internCommonAnyString(b); ok {
+				return v, end, nil
+			}
 		}
 		return aliasString(b, nocopy), end, nil
 
@@ -281,7 +372,7 @@ func unmarshalValue(data []byte, pos int, depth int, nocopy bool) (any, int, err
 		arr := make([]any, val)
 		p := newPos
 		for i := range val {
-			arr[i], p, err = unmarshalValue(data, p, depth, nocopy)
+			arr[i], p, err = unmarshalValue(data, p, depth, nocopy, intern)
 			if err != nil {
 				return nil, 0, err
 			}
@@ -298,7 +389,7 @@ func unmarshalValue(data []byte, pos int, depth int, nocopy bool) (any, int, err
 		if val > uint64(len(data)-newPos)/2 {
 			return nil, 0, errors.New("cbor: map length exceeds remaining input")
 		}
-		return unmarshalMap(data, newPos, val, depth, nocopy)
+		return unmarshalMap(data, newPos, val, depth, nocopy, intern)
 
 	case 6: // tag
 		if val != tagCIDLink {
@@ -316,7 +407,7 @@ func unmarshalValue(data []byte, pos int, depth int, nocopy bool) (any, int, err
 
 // unmarshalMap decodes a CBOR map with validation. When nocopy is true, map
 // keys and string values alias data rather than being copied.
-func unmarshalMap(data []byte, pos int, count uint64, depth int, nocopy bool) (map[string]any, int, error) {
+func unmarshalMap(data []byte, pos int, count uint64, depth int, nocopy bool, intern bool) (map[string]any, int, error) {
 	m := make(map[string]any, count)
 	var prevKey string
 	for i := range count {
@@ -372,7 +463,7 @@ func unmarshalMap(data []byte, pos int, count uint64, depth int, nocopy bool) (m
 
 		var v any
 		var err error
-		v, pos, err = unmarshalValue(data, end, depth, nocopy)
+		v, pos, err = unmarshalValue(data, end, depth, nocopy, intern)
 		if err != nil {
 			return nil, 0, err
 		}

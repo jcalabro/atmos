@@ -2,7 +2,6 @@ package sync
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -1186,12 +1185,23 @@ func NewVerifier(opts VerifierOptions) (*Verifier, error) {
 // Non-reentrant. A goroutine already holding the per-DID lock for did
 // must not call lockDID(did) again, and helpers invoked under the
 // lock must not call back into lockDID for the same DID.
-func (v *Verifier) lockDID(did atmos.DID) func() {
-	mu, _ := v.didMu.PinOrAdd(did, func() *sync.Mutex { return &sync.Mutex{} })
+var newMutexFn = func() *sync.Mutex { return &sync.Mutex{} }
+
+func (v *Verifier) lockDIDMu(did atmos.DID) *sync.Mutex {
+	mu, _ := v.didMu.PinOrAdd(did, newMutexFn)
 	mu.Lock()
+	return mu
+}
+
+func (v *Verifier) unlockDIDMu(did atmos.DID, mu *sync.Mutex) {
+	mu.Unlock()
+	v.didMu.Unpin(did)
+}
+
+func (v *Verifier) lockDID(did atmos.DID) func() {
+	mu := v.lockDIDMu(did)
 	return func() {
-		mu.Unlock()
-		v.didMu.Unpin(did)
+		v.unlockDIDMu(did, mu)
 	}
 }
 
@@ -1211,11 +1221,10 @@ func (v *Verifier) lockDID(did atmos.DID) func() {
 //
 // Does not fire OnVerificationFailure; the orchestrating caller does.
 func (v *Verifier) verifyCommitSignature(ctx context.Context, did atmos.DID, c *repo.Commit) error {
-	id, err := v.opts.Directory.LookupDID(ctx, did)
+	pubkey, keyErr, err := v.opts.Directory.LookupSigningKey(ctx, did)
 	if err != nil {
 		return fmt.Errorf("verifier: resolve %s: %w", did, err)
 	}
-	pubkey, keyErr := id.PublicKey()
 	if keyErr == nil {
 		if sigErr := c.VerifySignature(pubkey); sigErr == nil {
 			return nil
@@ -1224,11 +1233,10 @@ func (v *Verifier) verifyCommitSignature(ctx context.Context, did atmos.DID, c *
 
 	// First check failed; purge cache and retry once for key rotation.
 	v.opts.Directory.Purge(ctx, did)
-	id2, err := v.opts.Directory.LookupDID(ctx, did)
+	pubkey2, keyErr2, err := v.opts.Directory.LookupSigningKey(ctx, did)
 	if err != nil {
 		return fmt.Errorf("verifier: re-resolve %s after purge: %w", did, err)
 	}
-	pubkey2, keyErr2 := id2.PublicKey()
 	if keyErr2 != nil {
 		return &SignatureError{DID: did, Rev: c.Rev, Cause: keyErr2}
 	}
@@ -1600,10 +1608,22 @@ func (v *Verifier) checkHostingGate(ctx context.Context, did atmos.DID) (*Accoun
 // once in commit.Ops, or "" if every path is unique. O(n) with a map;
 // MaxCommitOps caps the map at 200 entries.
 func findDuplicateOpPath(commit *comatproto.SyncSubscribeRepos_Commit) string {
-	if len(commit.Ops) < 2 {
+	n := len(commit.Ops)
+	if n < 2 {
 		return ""
 	}
-	seen := make(map[string]struct{}, len(commit.Ops))
+	if n <= 8 {
+		for i := 1; i < n; i++ {
+			p := commit.Ops[i].Path
+			for j := range i {
+				if commit.Ops[j].Path == p {
+					return p
+				}
+			}
+		}
+		return ""
+	}
+	seen := make(map[string]struct{}, n)
 	for _, op := range commit.Ops {
 		if _, dup := seen[op.Path]; dup {
 			return op.Path
@@ -1652,7 +1672,13 @@ func checkOpCIDs(commit *comatproto.SyncSubscribeRepos_Commit, dataCID cbor.CID,
 	if len(commit.Ops) == 0 {
 		return nil
 	}
-	tree := mst.LoadTree(store, dataCID)
+	return checkOpCIDsOnTree(commit, mst.LoadTree(store, dataCID))
+}
+
+func checkOpCIDsOnTree(commit *comatproto.SyncSubscribeRepos_Commit, tree *mst.Tree) *OpCIDMismatchError {
+	if len(commit.Ops) == 0 {
+		return nil
+	}
 	did := atmos.DID(commit.Repo)
 	for _, op := range commit.Ops {
 		switch op.Action {
@@ -1868,6 +1894,14 @@ func (v *Verifier) checkFutureRev(did atmos.DID, rev string) *FutureRevError {
 		// downstream gates handle them.
 		return nil //nolint:nilerr
 	}
+	return v.checkFutureRevTID(did, tid)
+}
+
+func (v *Verifier) checkFutureRevTID(did atmos.DID, tid atmos.TID) *FutureRevError {
+	tolerance := v.opts.FutureRevTolerance.Val()
+	if tolerance < 0 {
+		return nil
+	}
 	revTime := tid.Time()
 	now := v.opts.Now.Val()()
 	if !revTime.After(now.Add(tolerance)) {
@@ -1875,7 +1909,7 @@ func (v *Verifier) checkFutureRev(did atmos.DID, rev string) *FutureRevError {
 	}
 	return &FutureRevError{
 		DID:       did,
-		Rev:       rev,
+		Rev:       string(tid),
 		RevTime:   revTime,
 		Now:       now,
 		Tolerance: tolerance,
@@ -1916,11 +1950,11 @@ func InvertCommit(commit *comatproto.SyncSubscribeRepos_Commit) (cbor.CID, error
 		return cbor.CID{}, &InversionError{Cause: fmt.Errorf("nil commit")}
 	}
 	did := atmos.DID(commit.Repo)
-	innerCommit, store, carRoot, decErr := decodeCommitFromCAR(commit)
+	innerCommit, store, commitCID, carRoot, decErr := decodeCommitFromCAR(commit)
 	if decErr != nil {
 		return cbor.CID{}, &InversionError{DID: did, Rev: commit.Rev, Cause: decErr}
 	}
-	if mErr := checkCARRoot(commit, carRoot); mErr != nil {
+	if mErr := checkCARRootCID(commit, commitCID, carRoot); mErr != nil {
 		// Surface as InversionError so the public API's error contract
 		// stays uniform; callers can still reach the typed mismatch via
 		// errors.As on the wrapped Cause.
@@ -1933,9 +1967,11 @@ func InvertCommit(commit *comatproto.SyncSubscribeRepos_Commit) (cbor.CID, error
 // by VerifyCommit (which already has innerCommit and store from
 // signature verification) to avoid re-parsing.
 func invertCommitFromStore(commit *comatproto.SyncSubscribeRepos_Commit, innerCommit *repo.Commit, store *mst.MemBlockStore) (cbor.CID, error) {
-	did := atmos.DID(commit.Repo)
+	return invertCommitOnTree(commit, mst.LoadTree(store, innerCommit.Data))
+}
 
-	tree := mst.LoadTree(store, innerCommit.Data)
+func invertCommitOnTree(commit *comatproto.SyncSubscribeRepos_Commit, tree *mst.Tree) (cbor.CID, error) {
+	did := atmos.DID(commit.Repo)
 
 	for _, op := range commit.Ops {
 		key := op.Path
@@ -2020,7 +2056,8 @@ func (v *Verifier) VerifyCommit(ctx context.Context, commit *comatproto.SyncSubs
 	// Reject non-TID revs before any chain I/O. The rev is the spine of the
 	// monotonic-replay and future-rev guards; a garbage rev would bypass both.
 	// Bypasses policy (a malformed rev is never recoverable via resync).
-	if _, revErr := atmos.ParseTID(commit.Rev); revErr != nil {
+	revTID, revErr := atmos.ParseTID(commit.Rev)
+	if revErr != nil {
 		irErr := &InvalidRevError{DID: did, Rev: commit.Rev, Cause: revErr}
 		if v.opts.OnVerificationFailure.HasVal() {
 			v.opts.OnVerificationFailure.Val()(did, irErr)
@@ -2031,7 +2068,7 @@ func (v *Verifier) VerifyCommit(ctx context.Context, commit *comatproto.SyncSubs
 	// Future-rev check runs before the per-DID lock and before chain
 	// load. Accepting a future-dated rev would advance state and
 	// starve out legitimate follow-on events. Bypasses policy.
-	if frErr := v.checkFutureRev(did, commit.Rev); frErr != nil {
+	if frErr := v.checkFutureRevTID(did, revTID); frErr != nil {
 		v.futureRevsRejected.Add(1)
 		if v.opts.OnVerificationFailure.HasVal() {
 			v.opts.OnVerificationFailure.Val()(did, frErr)
@@ -2049,22 +2086,12 @@ func (v *Verifier) VerifyCommit(ctx context.Context, commit *comatproto.SyncSubs
 		return nil, tlErr
 	}
 
-	unlock := v.lockDID(did)
-
-	// hookErr captures a verification failure to surface to
-	// OnVerificationFailure AFTER unlock(), so a hook implementation
-	// that calls back into the verifier (e.g. Resync) doesn't
-	// deadlock on the per-DID mutex.
-	var hookErr error
-	defer func() {
-		unlock()
-		if hookErr != nil && v.opts.OnVerificationFailure.HasVal() {
-			v.opts.OnVerificationFailure.Val()(did, hookErr)
-		}
-	}()
-
-	ops, hkErr, retErr := v.verifyCommitLocked(ctx, did, commit, true)
-	hookErr = hkErr
+	mu := v.lockDIDMu(did)
+	ops, hookErr, retErr := v.verifyCommitLocked(ctx, did, commit, true)
+	v.unlockDIDMu(did, mu)
+	if hookErr != nil && v.opts.OnVerificationFailure.HasVal() {
+		v.opts.OnVerificationFailure.Val()(did, hookErr)
+	}
 	return ops, retErr
 }
 
@@ -2130,7 +2157,7 @@ func (v *Verifier) verifyCommitLocked(
 	}
 
 	// Decode the CAR once; every downstream stage reuses this parse.
-	innerCommit, store, carRoot, decErr := decodeCommitFromCAR(commit)
+	innerCommit, store, commitCID, carRoot, decErr := decodeCommitFromCAR(commit)
 	if decErr != nil {
 		v.inversionFailures.Add(1)
 		invErr := &InversionError{DID: did, Rev: commit.Rev, Cause: decErr}
@@ -2144,7 +2171,7 @@ func (v *Verifier) verifyCommitLocked(
 	// FieldMismatchError; bypasses policy (a misbehaving upstream
 	// serving inconsistent CAR metadata isn't repaired by resync).
 	// State is not advanced — the producer is malformed.
-	if mErr := checkCARRoot(commit, carRoot); mErr != nil {
+	if mErr := checkCARRootCID(commit, commitCID, carRoot); mErr != nil {
 		v.fieldMismatches.Add(1)
 		hookErr = mErr
 		return nil, hookErr, mErr
@@ -2175,8 +2202,20 @@ func (v *Verifier) verifyCommitLocked(
 
 	// Inversion + chain check. Skipped on first sighting (nothing to
 	// chain against) and on legacy-accepted commits (no prevData).
+	// When inversion runs, share one mst.Tree between checkOpCIDsOnTree
+	// (read-only post-state lookups) and invertCommitOnTree (in-place
+	// mutation), deferring opErr to Gate 12 so gate error precedence is
+	// 100% preserved while decoding MST path blocks only once.
+	var (
+		deferredOpErr   *OpCIDMismatchError
+		opCIDsEvaluated bool
+	)
 	if state != nil && !legacy {
-		inverted, err := invertCommitFromStore(commit, innerCommit, store)
+		tree := mst.LoadTree(store, dataCID)
+		deferredOpErr = checkOpCIDsOnTree(commit, tree)
+		opCIDsEvaluated = true
+
+		inverted, err := invertCommitOnTree(commit, tree)
 		if err != nil {
 			v.inversionFailures.Add(1)
 			hookErr = err
@@ -2259,7 +2298,11 @@ func (v *Verifier) verifyCommitLocked(
 	// Op-CID consistency: ops list must agree with the post-state MST.
 	// Routed via the inversion-failure path so PolicyResync recovers
 	// transparently.
-	if opErr := checkOpCIDs(commit, dataCID, store); opErr != nil {
+	opErr := deferredOpErr
+	if !opCIDsEvaluated {
+		opErr = checkOpCIDs(commit, dataCID, store)
+	}
+	if opErr != nil {
 		v.opCIDMismatches.Add(1)
 		hookErr = opErr
 		ops, retErr = v.handleVerificationFailure(ctx, did, commit, dataCID, ReasonInversionFailure, opErr, allowAsyncResync)
@@ -2287,46 +2330,29 @@ func (v *Verifier) verifyCommitLocked(
 // store to avoid re-parsing; callers that care about CAR-root
 // integrity (the verifier hot path) compare the returned root to
 // commit.Commit via [checkCARRoot].
-func decodeCommitFromCAR(commit *comatproto.SyncSubscribeRepos_Commit) (*repo.Commit, *mst.MemBlockStore, cbor.CID, error) {
+func decodeCommitFromCAR(commit *comatproto.SyncSubscribeRepos_Commit) (*repo.Commit, *mst.MemBlockStore, cbor.CID, cbor.CID, error) {
 	commitCID, err := cidFromLink(commit.Commit)
 	if err != nil {
-		return nil, nil, cbor.CID{}, fmt.Errorf("commit CID: %w", err)
+		return nil, nil, cbor.CID{}, cbor.CID{}, fmt.Errorf("commit CID: %w", err)
 	}
-	store, carRoot, err := repo.LoadBlocksFromCAR(bytes.NewReader(commit.Blocks))
+	store, carRoot, err := repo.LoadBlocksFromCARBytes(commit.Blocks)
 	if err != nil {
-		return nil, nil, cbor.CID{}, fmt.Errorf("read CAR: %w", err)
+		return nil, nil, cbor.CID{}, cbor.CID{}, fmt.Errorf("read CAR: %w", err)
 	}
 	data, err := store.GetBlock(commitCID)
 	if err != nil {
-		return nil, nil, cbor.CID{}, fmt.Errorf("commit block missing from CAR: %w", err)
+		return nil, nil, cbor.CID{}, cbor.CID{}, fmt.Errorf("commit block missing from CAR: %w", err)
 	}
 	c, err := repo.DecodeCommitCBOR(data)
 	if err != nil {
-		return nil, nil, cbor.CID{}, err
+		return nil, nil, cbor.CID{}, cbor.CID{}, err
 	}
-	return c, store, carRoot, nil
+	return c, store, commitCID, carRoot, nil
 }
 
-// checkCARRoot asserts the CAR's first root equals the envelope's
-// Commit link. Per the Sync 1.1 spec, the CAR carrying a #commit
-// event MUST have the commit CID as its first root; an upstream that
-// disagrees is malformed. Mirrors indigo's atproto/repo's reliance
-// on the CAR root for commit identity.
-//
-// Returns a typed *FieldMismatchError on mismatch, nil on agreement.
-// Caller bypasses VerifierPolicy: a misbehaving upstream serving
-// inconsistent CAR metadata isn't repaired by a resync against the
-// same upstream.
-func checkCARRoot(envelope *comatproto.SyncSubscribeRepos_Commit, carRoot cbor.CID) *FieldMismatchError {
-	envelopeCID, err := cidFromLink(envelope.Commit)
-	if err != nil {
-		// Malformed envelope link; surface as a mismatch with empty
-		// envelope side. The caller handles the same way regardless.
-		return &FieldMismatchError{
-			DID: atmos.DID(envelope.Repo), Field: "commit",
-			Envelope: envelope.Commit.Link, Inner: carRoot.String(),
-		}
-	}
+// checkCARRootCID asserts the CAR's first root equals the envelope's
+// pre-parsed Commit link.
+func checkCARRootCID(envelope *comatproto.SyncSubscribeRepos_Commit, envelopeCID, carRoot cbor.CID) *FieldMismatchError {
 	if envelopeCID.Equal(carRoot) {
 		return nil
 	}
@@ -2344,7 +2370,7 @@ func decodeCommitFromSyncCAR(syncEvt *comatproto.SyncSubscribeRepos_Sync) (*repo
 	if len(syncEvt.Blocks) == 0 {
 		return nil, errors.New("sync event has no blocks")
 	}
-	store, rootCID, err := repo.LoadBlocksFromCAR(bytes.NewReader(syncEvt.Blocks))
+	store, rootCID, err := repo.LoadBlocksFromCARBytes(syncEvt.Blocks)
 	if err != nil {
 		return nil, fmt.Errorf("read sync CAR: %w", err)
 	}

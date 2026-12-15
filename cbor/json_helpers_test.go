@@ -189,6 +189,19 @@ func TestReadJSONKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "$type", key)
 	assert.Equal(t, 12, pos)
+
+	kb, pos, err := ReadJSONKeyBytes([]byte(`  "createdAtFieldName" : "test"`), 0)
+	require.NoError(t, err)
+	assert.Equal(t, "createdAtFieldName", string(kb))
+	assert.Equal(t, 25, pos)
+
+	kb, _, err = ReadJSONKeyBytes([]byte(`"\u0024type": "test"`), 0)
+	require.NoError(t, err)
+	assert.Equal(t, "$type", string(kb))
+
+	tb, err := PeekJSONTypeBytesAt([]byte(`  {"other":[1,2,"1234567890"],"$type":"app.bsky.feed.post"}`), 0)
+	require.NoError(t, err)
+	assert.Equal(t, "app.bsky.feed.post", string(tb))
 }
 
 func TestReadJSONArray(t *testing.T) {

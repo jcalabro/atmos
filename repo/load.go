@@ -49,32 +49,26 @@ func LoadCompleteFromCAR(r io.Reader) (*Repo, *Commit, error) {
 // downloaded a FULL repo (no `since` diff) and need to detect such truncation
 // should use [LoadCompleteFromCAR] or call [Repo.CheckComplete].
 func LoadFromCAR(r io.Reader) (*Repo, *Commit, error) {
-	cr, err := car.NewReader(r)
-	if err != nil {
-		return nil, nil, fmt.Errorf("repo: reading CAR header: %w", err)
+	initCap := 16
+	if sr, ok := r.(interface{ Len() int }); ok {
+		if rem := sr.Len(); rem > 60 {
+			initCap = max(4, (rem-60)/160)
+		}
 	}
-
-	header := cr.Header()
+	store := mst.NewMemBlockStoreWithCap(initCap)
+	header, _, err := car.ReadBlocksStream(r, func(cid cbor.CID, blockData []byte) error {
+		if putErr := store.PutBlock(cid, blockData); putErr != nil {
+			return fmt.Errorf("repo: storing block: %w", putErr)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("repo: reading CAR: %w", err)
+	}
 	if len(header.Roots) == 0 {
 		return nil, nil, errors.New("repo: CAR has no roots")
 	}
-
-	store := mst.NewMemBlockStore()
 	commitCID := header.Roots[0]
-
-	// Read all blocks into the store.
-	for {
-		block, err := cr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, nil, fmt.Errorf("repo: reading CAR block: %w", err)
-		}
-		if err := store.PutBlock(block.CID, block.Data); err != nil {
-			return nil, nil, fmt.Errorf("repo: storing block: %w", err)
-		}
-	}
 
 	// Load and decode commit. The commit block is the CAR's declared root, so
 	// a CAR that omits it is never a legitimate (e.g. diff) repo — it is a
@@ -124,29 +118,40 @@ func LoadFromCAR(r io.Reader) (*Repo, *Commit, error) {
 // LoadBlocksFromCAR reads a CAR file and returns all blocks in a MemBlockStore
 // along with the root CID.
 func LoadBlocksFromCAR(r io.Reader) (*mst.MemBlockStore, cbor.CID, error) {
-	cr, err := car.NewReader(r)
+	initCap := 16
+	if sr, ok := r.(interface{ Len() int }); ok {
+		if rem := sr.Len(); rem > 60 {
+			initCap = max(4, (rem-60)/160)
+		}
+	}
+	store := mst.NewMemBlockStoreWithCap(initCap)
+	header, _, err := car.ReadBlocksStream(r, func(cid cbor.CID, blockData []byte) error {
+		return store.PutBlock(cid, blockData)
+	})
 	if err != nil {
 		return nil, cbor.CID{}, err
 	}
-
-	header := cr.Header()
 	if len(header.Roots) == 0 {
 		return nil, cbor.CID{}, errors.New("repo: CAR has no roots")
 	}
 
-	store := mst.NewMemBlockStore()
-	for {
-		block, err := cr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, cbor.CID{}, err
-		}
-		if err := store.PutBlock(block.CID, block.Data); err != nil {
-			return nil, cbor.CID{}, err
-		}
-	}
+	return store, header.Roots[0], nil
+}
 
+// LoadBlocksFromCARBytes parses an in-memory CAR v1 byte slice into a
+// MemBlockStore without copying individual block payloads (each stored block
+// slice aliases data with cap == len, and every block's CID is verified).
+// Callers MUST NOT mutate data while the returned MemBlockStore is in use.
+func LoadBlocksFromCARBytes(data []byte) (*mst.MemBlockStore, cbor.CID, error) {
+	store := mst.NewMemBlockStoreWithCap(max(4, len(data)/160))
+	header, _, err := car.ReadBlocksNoCopy(data, func(cid cbor.CID, blockData []byte) error {
+		return store.PutBlock(cid, blockData)
+	})
+	if err != nil {
+		return nil, cbor.CID{}, err
+	}
+	if len(header.Roots) == 0 {
+		return nil, cbor.CID{}, errors.New("repo: CAR has no roots")
+	}
 	return store, header.Roots[0], nil
 }

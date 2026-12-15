@@ -1,14 +1,15 @@
 package crypto
 
 import (
-	"bytes"
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hpke"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"math/big"
+	"sync/atomic"
 )
 
 var (
@@ -17,9 +18,19 @@ var (
 	p256HalfOrder = new(big.Int).Rsh(p256Order, 1)
 )
 
+type hpkePrivHolder struct {
+	key hpke.PrivateKey
+}
+
+type hpkePubHolder struct {
+	key hpke.PublicKey
+}
+
 // P256PrivateKey is a P-256 private key.
 type P256PrivateKey struct {
-	key *ecdsa.PrivateKey
+	key     *ecdsa.PrivateKey
+	ecdhKey atomic.Pointer[ecdh.PrivateKey]
+	hpkeKey atomic.Pointer[hpkePrivHolder]
 }
 
 // String redacts the secret scalar so a private key is never accidentally
@@ -58,28 +69,61 @@ func (k *P256PrivateKey) Bytes() []byte {
 
 // PublicKey returns the corresponding P-256 public key.
 func (k *P256PrivateKey) PublicKey() PublicKey {
-	return &P256PublicKey{key: &k.key.PublicKey}
+	uncompressed, err := k.key.PublicKey.Bytes()
+	if err != nil {
+		panic("crypto: failed to encode P-256 public key: " + err.Error())
+	}
+	pk := &P256PublicKey{key: &k.key.PublicKey}
+	compressP256Into(&pk.compressed, uncompressed)
+	return pk
 }
 
 // ECDH returns the stdlib crypto/ecdh P-256 private key for key agreement and HPKE.
 func (k *P256PrivateKey) ECDH() (*ecdh.PrivateKey, error) {
-	return k.key.ECDH()
+	if cached := k.ecdhKey.Load(); cached != nil {
+		return cached, nil
+	}
+	priv, err := k.key.ECDH()
+	if err != nil {
+		return nil, err
+	}
+	k.ecdhKey.Store(priv)
+	return priv, nil
+}
+
+// HPKEPrivateKey returns a cached stdlib crypto/hpke DHKEM P-256 private key.
+func (k *P256PrivateKey) HPKEPrivateKey() (hpke.PrivateKey, error) {
+	if cached := k.hpkeKey.Load(); cached != nil {
+		return cached.key, nil
+	}
+	ecdhPriv, err := k.ECDH()
+	if err != nil {
+		return nil, err
+	}
+	sk, err := hpke.NewDHKEMPrivateKey(ecdhPriv)
+	if err != nil {
+		return nil, err
+	}
+	k.hpkeKey.Store(&hpkePrivHolder{key: sk})
+	return sk, nil
 }
 
 // HashAndSign computes SHA-256 of content and signs with low-S normalization.
 func (k *P256PrivateKey) HashAndSign(content []byte) ([]byte, error) {
 	hash := sha256.Sum256(content)
-	r, s, err := ecdsa.Sign(rand.Reader, k.key, hash[:])
+	der, err := ecdsa.SignASN1(rand.Reader, k.key, hash[:])
 	if err != nil {
 		return nil, err
 	}
-	s = normalizeLowS(p256Order, p256HalfOrder, s)
-	return encodeCompactSig(r, s), nil
+	return p256DERToCompact(der)
 }
 
 // P256PublicKey is a P-256 public key.
 type P256PublicKey struct {
-	key *ecdsa.PublicKey
+	key        *ecdsa.PublicKey
+	compressed [33]byte
+	ecdhKey    atomic.Pointer[ecdh.PublicKey]
+	hpkeKey    atomic.Pointer[hpkePubHolder]
 }
 
 // ParsePublicBytesP256 parses a compressed SEC1 P-256 public key (33 bytes).
@@ -87,24 +131,17 @@ func ParsePublicBytesP256(compressed []byte) (*P256PublicKey, error) {
 	if len(compressed) != 33 {
 		return nil, errors.New("crypto: P-256 compressed public key must be 33 bytes")
 	}
-	// Decompress to uncompressed form, then parse via the modern API.
-	//nolint:staticcheck // No ParseCompressedPublicKey in stdlib; this is the only way to decompress.
-	x, y := elliptic.UnmarshalCompressed(p256Curve, compressed)
-	if x == nil {
+	var uncompressed [65]byte
+	if !decompressP256(&uncompressed, compressed) {
 		return nil, errors.New("crypto: invalid P-256 compressed public key")
 	}
-	// Build uncompressed encoding: 0x04 || X (32 bytes) || Y (32 bytes).
-	uncompressed := make([]byte, 65)
-	uncompressed[0] = 0x04
-	xBytes := x.Bytes()
-	yBytes := y.Bytes()
-	copy(uncompressed[1+32-len(xBytes):33], xBytes)
-	copy(uncompressed[33+32-len(yBytes):65], yBytes)
-	key, err := ecdsa.ParseUncompressedPublicKey(p256Curve, uncompressed)
+	key, err := ecdsa.ParseUncompressedPublicKey(p256Curve, uncompressed[:])
 	if err != nil {
 		return nil, err
 	}
-	return &P256PublicKey{key: key}, nil
+	pk := &P256PublicKey{key: key}
+	copy(pk.compressed[:], compressed)
+	return pk, nil
 }
 
 // ParsePublicUncompressedP256 parses an uncompressed SEC1 P-256 public key
@@ -117,22 +154,58 @@ func ParsePublicUncompressedP256(uncompressed []byte) (*P256PublicKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &P256PublicKey{key: key}, nil
+	pk := &P256PublicKey{key: key}
+	compressP256Into(&pk.compressed, uncompressed)
+	return pk, nil
+}
+
+// FormatP256DIDKeyUncompressed formats a validated 65-byte uncompressed SEC1
+// P-256 point (0x04 || X || Y) directly as a did:key string without allocating
+// intermediate public key wrappers.
+func FormatP256DIDKeyUncompressed(uncompressed []byte) (string, error) {
+	if len(uncompressed) != 65 || uncompressed[0] != 0x04 {
+		return "", errors.New("crypto: P-256 uncompressed public key must be 65 bytes starting with 0x04")
+	}
+	var comp [33]byte
+	compressP256Into(&comp, uncompressed)
+	return encodeDIDKey33(multicodecP256PubArr, &comp), nil
 }
 
 // ECDH returns the stdlib crypto/ecdh P-256 public key for key agreement and HPKE.
 func (k *P256PublicKey) ECDH() (*ecdh.PublicKey, error) {
-	return k.key.ECDH()
+	if cached := k.ecdhKey.Load(); cached != nil {
+		return cached, nil
+	}
+	pub, err := k.key.ECDH()
+	if err != nil {
+		return nil, err
+	}
+	k.ecdhKey.Store(pub)
+	return pub, nil
+}
+
+// HPKEPublicKey returns a cached stdlib crypto/hpke DHKEM P-256 public key.
+func (k *P256PublicKey) HPKEPublicKey() (hpke.PublicKey, error) {
+	if cached := k.hpkeKey.Load(); cached != nil {
+		return cached.key, nil
+	}
+	ecdhPub, err := k.ECDH()
+	if err != nil {
+		return nil, err
+	}
+	pk, err := hpke.NewDHKEMPublicKey(ecdhPub)
+	if err != nil {
+		return nil, err
+	}
+	k.hpkeKey.Store(&hpkePubHolder{key: pk})
+	return pk, nil
 }
 
 // Bytes returns the compressed SEC1 public key (33 bytes).
 func (k *P256PublicKey) Bytes() []byte {
-	// Get uncompressed bytes via the modern API, then compress.
-	uncompressed, err := k.key.Bytes()
-	if err != nil {
-		panic("crypto: failed to encode P-256 public key: " + err.Error())
-	}
-	return compressP256(uncompressed)
+	out := make([]byte, 33)
+	copy(out, k.compressed[:])
+	return out
 }
 
 // UncompressedBytes returns the uncompressed SEC1 encoding of the public key:
@@ -157,28 +230,26 @@ func (k *P256PublicKey) HashAndVerifyLenient(content, sig []byte) error {
 }
 
 func (k *P256PublicKey) verify(content, sig []byte, strictLowS bool) error {
-	r, s, err := decodeCompactSig(sig)
+	var derBuf [72]byte
+	der, err := p256CompactToDER(&derBuf, sig, strictLowS)
 	if err != nil {
 		return err
 	}
-	if strictLowS && !isLowS(p256HalfOrder, s) {
-		return errors.New("crypto: P-256 signature has high-S value")
-	}
 	hash := sha256.Sum256(content)
-	if !ecdsa.Verify(k.key, hash[:], r, s) {
-		return errors.New("crypto: P-256 signature verification failed")
+	if !ecdsa.VerifyASN1(k.key, hash[:], der) {
+		return errP256Verify
 	}
 	return nil
 }
 
 // DIDKey returns the did:key string for this P-256 public key.
 func (k *P256PublicKey) DIDKey() string {
-	return "did:key:" + k.Multibase()
+	return encodeDIDKey33(multicodecP256PubArr, &k.compressed)
 }
 
 // Multibase returns the z-prefixed base58btc multicodec encoding.
 func (k *P256PublicKey) Multibase() string {
-	return encodeMultibase(multicodecP256Pub, k.Bytes())
+	return encodeMultibase33(multicodecP256PubArr, &k.compressed)
 }
 
 // Equal reports whether two P-256 public keys are identical.
@@ -187,20 +258,13 @@ func (k *P256PublicKey) Equal(other PublicKey) bool {
 	if !ok {
 		return false
 	}
-	return bytes.Equal(k.Bytes(), o.Bytes())
+	return k.compressed == o.compressed
 }
 
-// compressP256 compresses an uncompressed SEC1 P-256 point (65 bytes) to compressed (33 bytes).
-func compressP256(uncompressed []byte) []byte {
+func compressP256Into(dst *[33]byte, uncompressed []byte) {
 	if len(uncompressed) != 65 || uncompressed[0] != 0x04 {
 		panic("crypto: invalid uncompressed P-256 point")
 	}
-	out := make([]byte, 33)
-	if uncompressed[64]&1 == 0 {
-		out[0] = 0x02
-	} else {
-		out[0] = 0x03
-	}
-	copy(out[1:], uncompressed[1:33])
-	return out
+	dst[0] = 0x02 | (uncompressed[64] & 1)
+	copy(dst[1:], uncompressed[1:33])
 }

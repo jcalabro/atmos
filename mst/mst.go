@@ -2,13 +2,14 @@
 package mst
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"iter"
+	"math/bits"
 	"unsafe"
 
 	"github.com/jcalabro/atmos/cbor"
-	"github.com/jcalabro/gt"
 )
 
 // ErrBlockNotFound is returned (wrapped) by a BlockStore.GetBlock when the
@@ -53,6 +54,15 @@ type MemBlockStore struct {
 // NewMemBlockStore creates a new empty MemBlockStore.
 func NewMemBlockStore() *MemBlockStore {
 	return &MemBlockStore{blocks: make(map[cbor.CID][]byte)}
+}
+
+// NewMemBlockStoreWithCap creates a new empty MemBlockStore pre-sized for
+// expectedBlocks entries to avoid map rehashing during bulk CAR loads.
+func NewMemBlockStoreWithCap(expectedBlocks int) *MemBlockStore {
+	if expectedBlocks <= 0 {
+		return NewMemBlockStore()
+	}
+	return &MemBlockStore{blocks: make(map[cbor.CID][]byte, expectedBlocks)}
 }
 
 // GetBlock retrieves a block by its CID.
@@ -120,6 +130,22 @@ type node struct {
 	cid      cbor.CID // 33B — cold: serialization / loading only
 }
 
+// leafNodeAlloc fuses a newly inserted leaf node and its initial 4-entry
+// backing array into a single heap allocation instead of two.
+type leafNodeAlloc struct {
+	n       node
+	entries [4]entry
+}
+
+func newLeafNode(key string, val cbor.CID, height uint8) *node {
+	la := &leafNodeAlloc{}
+	la.entries[0] = entry{key: key, val: val}
+	la.n.entries = la.entries[:1]
+	la.n.height = height
+	la.n.dirty = true
+	return &la.n
+}
+
 // markDirty records that n changed: it must be written, and its cached CID
 // no longer describes it.
 func (n *node) markDirty() {
@@ -132,8 +158,74 @@ func (n *node) markDirty() {
 // Tree is NOT internally safe for concurrent use. All operations (including reads like
 // Get and Walk) may mutate internal state via lazy loading.
 type Tree struct {
-	root  *node
-	store BlockStore
+	root         *node
+	store        BlockStore
+	nodeSlab     []node
+	entrySlab    []entry
+	keySlab      []byte
+	nextNodeCap  int
+	nextEntryCap int
+	nextKeyCap   int
+}
+
+func (t *Tree) allocNodes(n int) []node {
+	if n > 64 {
+		return make([]node, n)
+	}
+	if len(t.nodeSlab) < n {
+		c := t.nextNodeCap
+		if c < 8 {
+			c = 8
+		}
+		if c < n {
+			c = n
+		}
+		t.nodeSlab = make([]node, c)
+		t.nextNodeCap = min(c*2, 256)
+	}
+	out := t.nodeSlab[:n:n]
+	t.nodeSlab = t.nodeSlab[n:]
+	return out
+}
+
+func (t *Tree) allocEntries(n int) []entry {
+	if n > 64 {
+		return make([]entry, n)
+	}
+	if len(t.entrySlab) < n {
+		c := t.nextEntryCap
+		if c < 16 {
+			c = 16
+		}
+		if c < n {
+			c = n
+		}
+		t.entrySlab = make([]entry, c)
+		t.nextEntryCap = min(c*2, 512)
+	}
+	out := t.entrySlab[:n:n]
+	t.entrySlab = t.entrySlab[n:]
+	return out
+}
+
+func (t *Tree) allocKeyBytes(n int) []byte {
+	if n > 4096 {
+		return make([]byte, n)
+	}
+	if len(t.keySlab) < n {
+		c := t.nextKeyCap
+		if c < 512 {
+			c = 512
+		}
+		if c < n {
+			c = n
+		}
+		t.keySlab = make([]byte, c)
+		t.nextKeyCap = min(c*2, 32768)
+	}
+	out := t.keySlab[:n:n]
+	t.keySlab = t.keySlab[n:]
+	return out
 }
 
 // NewTree creates a new empty MST backed by the given store.
@@ -217,13 +309,7 @@ func (t *Tree) Insert(key string, val cbor.CID) error {
 
 func (t *Tree) insertNode(n *node, key string, val cbor.CID, height uint8) (*node, error) {
 	if n == nil {
-		entries := make([]entry, 1, 4)
-		entries[0] = entry{key: key, val: val}
-		return &node{
-			entries: entries,
-			height:  height,
-			dirty:   true,
-		}, nil
+		return newLeafNode(key, val, height), nil
 	}
 
 	if err := t.ensureLoaded(n); err != nil {
@@ -265,12 +351,7 @@ func (t *Tree) insertBelow(n *node, key string, val cbor.CID, height uint8) (*no
 	// final leaf node directly instead of creating an empty intermediate.
 	if child == nil {
 		if n.height-1 == height {
-			child = &node{
-				entries: make([]entry, 1, 4),
-				height:  height,
-				dirty:   true,
-			}
-			child.entries[0] = entry{key: key, val: val}
+			child = newLeafNode(key, val, height)
 			n.markDirty()
 			if idx == 0 {
 				n.left = child
@@ -723,17 +804,16 @@ func (t *Tree) walkNode(n *node, fn func(key string, val cbor.CID) error, depth 
 	return nil
 }
 
+// Precomputed canonical empty MST node encoding and its CID.
+var (
+	emptyNodeBytes = []byte{0xa2, 0x61, 0x65, 0x80, 0x61, 0x6c, 0xf6}
+	emptyNodeCID   = cbor.ComputeCID(cbor.CodecDagCBOR, emptyNodeBytes)
+)
+
 // RootCID computes and returns the root CID of the tree.
-// Returns an error if the tree is empty.
 func (t *Tree) RootCID() (cbor.CID, error) {
 	if t.root == nil {
-		// Empty tree: encode an empty node.
-		nd := &NodeData{Entries: []EntryData{}}
-		data, err := encodeNodeData(nd)
-		if err != nil {
-			return cbor.CID{}, err
-		}
-		return cbor.ComputeCID(cbor.CodecDagCBOR, data), nil
+		return emptyNodeCID, nil
 	}
 	return t.computeCID(t.root)
 }
@@ -747,14 +827,23 @@ func (t *Tree) computeCID(n *node) (cbor.CID, error) {
 		return cbor.CID{}, err
 	}
 
-	nd, err := t.nodeToData(n)
-	if err != nil {
-		return cbor.CID{}, err
+	if n.left != nil {
+		if _, err := t.computeCID(n.left); err != nil {
+			return cbor.CID{}, err
+		}
 	}
-	data, err := encodeNodeData(nd)
-	if err != nil {
-		return cbor.CID{}, err
+	for i := range n.entries {
+		if n.entries[i].right != nil {
+			if _, err := t.computeCID(n.entries[i].right); err != nil {
+				return cbor.CID{}, err
+			}
+		}
 	}
+
+	// Encode directly into a stack scratch buffer (non-recursive encodeLoadedNode
+	// lets Go's escape analyzer keep scratch on the stack for zero heap allocs).
+	var scratch [1024]byte
+	data := encodeLoadedNode(scratch[:0], n)
 	// Cache the CID, but leave the node dirty: it is not written yet.
 	n.cid = cbor.ComputeCID(cbor.CodecDagCBOR, data)
 	n.cidFresh = true
@@ -766,16 +855,11 @@ func (t *Tree) computeCID(n *node) (cbor.CID, error) {
 // left unchanged since loading are not copied.
 func (t *Tree) WriteBlocks(store BlockStore) (cbor.CID, error) {
 	if t.root == nil {
-		nd := &NodeData{Entries: []EntryData{}}
-		data, err := encodeNodeData(nd)
-		if err != nil {
+		data := append([]byte(nil), emptyNodeBytes...)
+		if err := store.PutBlock(emptyNodeCID, data); err != nil {
 			return cbor.CID{}, err
 		}
-		cid := cbor.ComputeCID(cbor.CodecDagCBOR, data)
-		if err := store.PutBlock(cid, data); err != nil {
-			return cbor.CID{}, err
-		}
-		return cid, nil
+		return emptyNodeCID, nil
 	}
 	return t.writeNode(store, t.root)
 }
@@ -807,58 +891,77 @@ func (t *Tree) writeNode(store BlockStore, n *node) (cbor.CID, error) {
 		}
 	}
 
-	nd, err := t.nodeToData(n)
-	if err != nil {
-		return cbor.CID{}, err
-	}
-	data, err := encodeNodeData(nd)
-	if err != nil {
-		return cbor.CID{}, err
-	}
+	data := encodeLoadedNode(make([]byte, 0, estimateLoadedNodeSize(n)), n)
 	cid := cbor.ComputeCID(cbor.CodecDagCBOR, data)
 	if err := store.PutBlock(cid, data); err != nil {
 		return cbor.CID{}, err
 	}
 	n.cid = cid
 	n.dirty = false
+	n.cidFresh = true
 	return cid, nil
 }
 
-// nodeToData converts an in-memory node to the serializable NodeData.
-func (t *Tree) nodeToData(n *node) (*NodeData, error) {
-	nd := &NodeData{
-		Entries: make([]EntryData, len(n.entries)),
-	}
-
+// estimateLoadedNodeSize returns a tight upper bound on the encoded DAG-CBOR
+// byte size of n so writeNode allocates once without intermediate NodeData.
+func estimateLoadedNodeSize(n *node) int {
+	sz := 12 // map(2) + "e" + arrayHdr + "l" + null
 	if n.left != nil {
-		cid, err := t.computeCID(n.left)
-		if err != nil {
-			return nil, err
-		}
-		nd.Left = gt.Some(cid)
+		sz += 41
 	}
+	for i := range n.entries {
+		// map(4)+"k"+len+suffix + "p"+uint + "t"+(null|41) + "v"+41
+		sz += 60 + len(n.entries[i].key)
+		if n.entries[i].right != nil {
+			sz += 40
+		}
+	}
+	return sz
+}
+
+// encodeLoadedNode encodes n directly to DAG-CBOR bytes assuming n and all
+// present child CIDs (n.left.cid, n.entries[i].right.cid) are already populated.
+func encodeLoadedNode(buf []byte, n *node) []byte {
+	buf = append(buf, 0xa2, 0x61, 0x65) // map(2), "e"
+	buf = cbor.AppendArrayHeader(buf, uint64(len(n.entries)))
 
 	prevKey := ""
-	for i, e := range n.entries {
-		// Compute prefix compression.
+	for i := range n.entries {
+		e := &n.entries[i]
 		prefixLen := sharedPrefixLen(prevKey, e.key)
-		nd.Entries[i] = EntryData{
-			PrefixLen: prefixLen,
-			// uses unsafe to avoid unnecessary allocations
-			KeySuffix: unsafe.Slice(unsafe.StringData(e.key[prefixLen:]), len(e.key)-prefixLen),
-			Value:     e.val,
+		suffix := e.key[prefixLen:]
+
+		buf = append(buf, 0xa4, 0x61, 0x6b) // map(4), "k"
+		if len(suffix) < 24 {
+			buf = append(buf, 0x40|byte(len(suffix)))
+		} else {
+			buf = cbor.AppendBytesHeader(buf, uint64(len(suffix)))
 		}
+		buf = append(buf, suffix...)
+
+		buf = append(buf, 0x61, 0x70) // "p"
+		buf = cbor.AppendUint(buf, uint64(prefixLen))
+
+		buf = append(buf, 0x61, 0x74) // "t"
 		if e.right != nil {
-			cid, err := t.computeCID(e.right)
-			if err != nil {
-				return nil, err
-			}
-			nd.Entries[i].Right = gt.Some(cid)
+			buf = cbor.AppendCIDLink(buf, &e.right.cid)
+		} else {
+			buf = append(buf, 0xf6)
 		}
+
+		buf = append(buf, 0x61, 0x76) // "v"
+		buf = cbor.AppendCIDLink(buf, &e.val)
+
 		prevKey = e.key
 	}
 
-	return nd, nil
+	buf = append(buf, 0x61, 0x6c) // "l"
+	if n.left != nil {
+		buf = cbor.AppendCIDLink(buf, &n.left.cid)
+	} else {
+		buf = append(buf, 0xf6)
+	}
+	return buf
 }
 
 // ensureLoaded loads a node from the store if it hasn't been loaded yet.
@@ -881,40 +984,43 @@ func (t *Tree) ensureLoaded(n *node) error {
 		return fmt.Errorf("mst: loading node %s: %w", n.cid.String(), err)
 	}
 
-	nd, err := DecodeNodeData(data)
+	var stackEntries [32]EntryData
+	nd, err := DecodeNodeDataInto(data, stackEntries[:0])
 	if err != nil {
 		return invalidNode(n.cid, "%w", err)
 	}
 
-	// Empty nodes are pruned from the top and bottom of the tree. The only
-	// entry-less nodes are the root of an empty tree, and nodes below the
-	// root that bridge a height gap down to their left child. (A root with
-	// no entries but a left child fails the height check below: with no
-	// keys to give it a height, it sits at layer 0, where nothing has a
-	// child.)
+	// Empty nodes are pruned from the top and bottom of the tree.
 	if len(nd.Entries) == 0 && !n.isRoot && !nd.Left.HasVal() {
 		return invalidNode(n.cid, "empty node below the root")
 	}
 
-	// Batch-allocate child nodes into a single slice. Without this, each
-	// &node{} for left/right children is a separate heap allocation (~N+1
-	// per node). A single make([]node, N) turns these into one allocation.
+	// Pre-validate prefix lengths and sum total reconstructed key bytes so all
+	// entry keys in this node share one contiguous byte-slice allocation.
 	childCount := 0
 	if nd.Left.HasVal() {
 		childCount++
 	}
+	totalKeyBytes := 0
+	curLen := 0
 	for i := range nd.Entries {
-		if nd.Entries[i].Right.HasVal() {
+		ed := &nd.Entries[i]
+		if ed.PrefixLen > curLen {
+			return invalidNode(n.cid, "entry %d: prefix length %d exceeds previous key length %d", i, ed.PrefixLen, curLen)
+		}
+		curLen = ed.PrefixLen + len(ed.KeySuffix)
+		totalKeyBytes += curLen
+		if ed.Right.HasVal() {
 			childCount++
 		}
 	}
-	children := make([]node, childCount)
+
+	var children []node
+	if childCount > 0 {
+		children = t.allocNodes(childCount)
+	}
 	ci := 0
 
-	// Reconstruct into locals and publish to n only once every entry has
-	// validated. A node with entries or a left child passes the guard above
-	// as loaded, so publishing as we go would leave a half-built node behind
-	// on a bad block, and every later call would trust it.
 	var left *node
 	if nd.Left.HasVal() {
 		children[ci].cid = nd.Left.Val()
@@ -922,43 +1028,72 @@ func (t *Tree) ensureLoaded(n *node) error {
 		ci++
 	}
 
-	// A child's height is seeded by its parent: every edge in the canonical
-	// tree spans exactly one layer. Only a stored tree's root learns its
-	// height from its own keys.
 	height := n.height
 
-	// Reconstruct entry keys using a shared buffer. Without this,
-	// prevKey[:pfx] + string(suffix) would allocate twice per entry: once
-	// for string(suffix) and once for the concatenation result. The buffer
-	// approach does one alloc per entry (the string(keyBuf) conversion).
-	var keyBuf []byte
-	entries := make([]entry, len(nd.Entries))
-	for i, ed := range nd.Entries {
-		// The prefix length must reference bytes that actually exist in the
-		// previously reconstructed key. A hostile or corrupt block can declare
-		// a prefix longer than the running key (or non-zero on the first
-		// entry, which has no predecessor); reject it rather than panicking on
-		// the reslice below.
-		if ed.PrefixLen > len(keyBuf) {
-			return invalidNode(n.cid, "entry %d: prefix length %d exceeds previous key length %d", i, ed.PrefixLen, len(keyBuf))
-		}
+	var keyArena []byte
+	if totalKeyBytes > 0 {
+		keyArena = t.allocKeyBytes(totalKeyBytes)
+	}
+	arenaOff := 0
+	prevKey := ""
+	prevSlash := -1
+
+	var entries []entry
+	if len(nd.Entries) > 0 {
+		entries = t.allocEntries(len(nd.Entries))
+	}
+	for i := range nd.Entries {
+		ed := &nd.Entries[i]
 		// Prefix compression is mandatory, so the prefix must cover every
-		// byte shared with the previous key. A shorter one would give the
-		// same node a second encoding, and so a second CID.
-		if ed.PrefixLen < len(keyBuf) && len(ed.KeySuffix) > 0 && ed.KeySuffix[0] == keyBuf[ed.PrefixLen] {
+		// byte shared with the previous key.
+		if ed.PrefixLen < len(prevKey) && len(ed.KeySuffix) > 0 && ed.KeySuffix[0] == prevKey[ed.PrefixLen] {
 			return invalidNode(n.cid, "entry %d: prefix length %d is shorter than the prefix shared with the previous key", i, ed.PrefixLen)
 		}
-		keyBuf = append(keyBuf[:ed.PrefixLen], ed.KeySuffix...)
-		key := string(keyBuf)
-		// Entries within a node must be in strictly ascending key order.
-		// Accepting an out-of-order block would silently corrupt lookups (Get
-		// relies on this ordering), so reject it on load.
-		if i > 0 && key <= entries[i-1].key {
-			return invalidNode(n.cid, "entry %d: key %q is not greater than previous key %q", i, key, entries[i-1].key)
+
+		keyLen := ed.PrefixLen + len(ed.KeySuffix)
+		var key string
+		if keyLen > 0 {
+			dst := keyArena[arenaOff : arenaOff+keyLen]
+			if ed.PrefixLen > 0 {
+				copy(dst, prevKey[:ed.PrefixLen])
+			}
+			copy(dst[ed.PrefixLen:], ed.KeySuffix)
+			key = unsafe.String(&dst[0], keyLen)
+			arenaOff += keyLen
 		}
-		if !IsValidMstKey(key) {
+
+		if i > 0 && key <= prevKey {
+			return invalidNode(n.cid, "entry %d: key %q is not greater than previous key %q", i, key, prevKey)
+		}
+
+		// Validate key incrementally: bytes in prevKey[:ed.PrefixLen] were
+		// already validated on the preceding entry, so we only scan KeySuffix.
+		slash := prevSlash
+		if slash >= ed.PrefixLen {
+			slash = -1
+		}
+		validKey := keyLen > 0 && keyLen <= maxKeyLen
+		if validKey {
+			for j, b := range ed.KeySuffix {
+				if mstKeyChars[b] {
+					continue
+				}
+				if b != '/' || slash >= 0 {
+					validKey = false
+					break
+				}
+				slash = ed.PrefixLen + j
+			}
+			if slash <= 0 || slash >= keyLen-1 {
+				validKey = false
+			}
+		}
+		if !validKey {
 			return invalidNode(n.cid, "entry %d: invalid key %q", i, key)
 		}
+		prevSlash = slash
+		prevKey = key
+
 		keyHeight := HeightForKey(key)
 		if i == 0 && n.isRoot {
 			height = keyHeight
@@ -996,35 +1131,67 @@ func invalidNode(cid cbor.CID, format string, args ...any) error {
 	return fmt.Errorf("%w: node %s: %w", ErrInvalidTree, cid.String(), fmt.Errorf(format, args...))
 }
 
-// sharedPrefixLen returns the length of the common prefix between two strings.
+// sharedPrefixLen returns the length of the common prefix between two strings,
+// comparing 8 bytes at a time via little-endian uint64 XOR + TZCNT.
 func sharedPrefixLen(a, b string) int {
 	n := min(len(a), len(b))
-	for i := range n {
-		if a[i] != b[i] {
-			return i
-		}
+	if n == 0 {
+		return 0
 	}
-	return n
+	ab := unsafe.Slice(unsafe.StringData(a), n)
+	bb := unsafe.Slice(unsafe.StringData(b), n)
+	i := 0
+	for i+8 <= n {
+		diff := binary.LittleEndian.Uint64(ab[i:]) ^ binary.LittleEndian.Uint64(bb[i:])
+		if diff != 0 {
+			return i + (bits.TrailingZeros64(diff) >> 3)
+		}
+		i += 8
+	}
+	for i < n && ab[i] == bb[i] {
+		i++
+	}
+	return i
 }
 
 // IsValidMstKey checks if a string is a valid MST key.
 // Valid keys have the format "collection/rkey", are at most 1024 bytes,
 // and contain only [a-zA-Z0-9_~\-:.] characters.
 func IsValidMstKey(key string) bool {
-	if len(key) == 0 || len(key) > maxKeyLen {
+	n := len(key)
+	if n < 3 || n > maxKeyLen {
 		return false
 	}
 	slash := -1
-	for i := range len(key) {
-		if mstKeyChars[key[i]] {
+	i := 0
+	for i+4 <= n {
+		c0, c1, c2, c3 := key[i], key[i+1], key[i+2], key[i+3]
+		if mstKeyChars[c0] && mstKeyChars[c1] && mstKeyChars[c2] && mstKeyChars[c3] {
+			i += 4
 			continue
 		}
-		if key[i] != '/' || slash >= 0 {
-			return false // invalid char, or multiple slashes
+		for range 4 {
+			c := key[i]
+			if !mstKeyChars[c] {
+				if c != '/' || slash >= 0 {
+					return false
+				}
+				slash = i
+			}
+			i++
+		}
+	}
+	for ; i < n; i++ {
+		c := key[i]
+		if mstKeyChars[c] {
+			continue
+		}
+		if c != '/' || slash >= 0 {
+			return false
 		}
 		slash = i
 	}
-	return slash > 0 && slash < len(key)-1
+	return slash > 0 && slash < n-1
 }
 
 // mstKeyChars marks the bytes allowed in an MST key, other than the slash

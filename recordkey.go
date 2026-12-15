@@ -5,17 +5,24 @@ type RecordKey string
 
 // ParseRecordKey validates and returns a RecordKey.
 func ParseRecordKey(raw string) (RecordKey, error) {
-	if len(raw) == 0 {
+	n := len(raw)
+	if n == 0 {
 		return "", syntaxErr("RecordKey", raw, "empty")
 	}
-	if len(raw) > 512 {
+	if n > 512 {
 		return "", syntaxErr("RecordKey", raw, "too long")
 	}
 	if raw == "." || raw == ".." {
 		return "", syntaxErr("RecordKey", raw, "disallowed value")
 	}
-	for i := 0; i < len(raw); i++ {
-		if !isRecordKeyChar(raw[i]) {
+	i := 0
+	for ; i+4 <= n; i += 4 {
+		if (charTable[raw[i]]&charTable[raw[i+1]]&charTable[raw[i+2]]&charTable[raw[i+3]])&charRecordKey == 0 {
+			return "", syntaxErr("RecordKey", raw, "invalid character")
+		}
+	}
+	for ; i < n; i++ {
+		if charTable[raw[i]]&charRecordKey == 0 {
 			return "", syntaxErr("RecordKey", raw, "invalid character")
 		}
 	}
@@ -47,8 +54,4 @@ func (r *RecordKey) UnmarshalText(b []byte) error {
 	}
 	*r = parsed
 	return nil
-}
-
-func isRecordKeyChar(c byte) bool {
-	return isAlphanumeric(c) || c == '_' || c == '~' || c == '.' || c == ':' || c == '-'
 }

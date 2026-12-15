@@ -2,11 +2,25 @@ package lexval
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jcalabro/atmos/lexicon"
 )
 
-func validateUnion(cat *lexicon.Catalog, nsid string, p *path, refs []string, closed bool, val any, errs *[]*ValidationError) {
+func matchUnionType(typeName, targetNSID, defName string) bool {
+	if defName == "main" {
+		if typeName == targetNSID {
+			return true
+		}
+		defName = "main"
+	}
+	return len(typeName) == len(targetNSID)+1+len(defName) &&
+		typeName[len(targetNSID)] == '#' &&
+		strings.HasPrefix(typeName, targetNSID) &&
+		strings.HasSuffix(typeName, defName)
+}
+
+func validateUnion(cat *lexicon.Catalog, nsid string, p path, refs []string, closed bool, val any, errs *[]*ValidationError) {
 	m, ok := val.(map[string]any)
 	if !ok {
 		addErr(errs, p, fmt.Sprintf("expected union object, got %T", val))
@@ -24,7 +38,7 @@ func validateUnion(cat *lexicon.Catalog, nsid string, p *path, refs []string, cl
 		return
 	}
 
-	// Find matching ref.
+	// Find matching ref without allocating targetNSID+"#"+defName strings.
 	for _, ref := range refs {
 		targetNSID, defName := lexicon.SplitRef(nsid, ref)
 
@@ -33,14 +47,7 @@ func validateUnion(cat *lexicon.Catalog, nsid string, p *path, refs []string, cl
 		// form — the canonical TS validator (refsContainType) normalizes both,
 		// so atmos must too or it would reject conformant records that spell out
 		// "#main".
-		var matches bool
-		if defName == "main" {
-			matches = typeName == targetNSID || typeName == targetNSID+"#main"
-		} else {
-			matches = typeName == targetNSID+"#"+defName
-		}
-
-		if matches {
+		if matchUnionType(typeName, targetNSID, defName) {
 			s := cat.Schema(targetNSID)
 			if s == nil {
 				addErr(errs, p, "unresolved union ref: schema "+targetNSID+" not found")

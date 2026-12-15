@@ -4,7 +4,7 @@ import (
 	"github.com/jcalabro/atmos/lexicon"
 )
 
-func validateRef(cat *lexicon.Catalog, nsid string, p *path, ref string, val any, errs *[]*ValidationError) {
+func validateRef(cat *lexicon.Catalog, nsid string, p path, ref string, val any, errs *[]*ValidationError) {
 	targetNSID, defName := lexicon.SplitRef(nsid, ref)
 	s := cat.Schema(targetNSID)
 	if s == nil {
@@ -20,7 +20,7 @@ func validateRef(cat *lexicon.Catalog, nsid string, p *path, ref string, val any
 	validateDef(cat, targetNSID, p, def, val, errs)
 }
 
-func validateDef(cat *lexicon.Catalog, nsid string, p *path, def *lexicon.Def, val any, errs *[]*ValidationError) {
+func validateDef(cat *lexicon.Catalog, nsid string, p path, def *lexicon.Def, val any, errs *[]*ValidationError) {
 	switch def.Type {
 	case "object":
 		m, ok := val.(map[string]any)
