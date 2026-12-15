@@ -4,6 +4,7 @@ package bsky
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
 	"github.com/jcalabro/atmos/cbor"
@@ -30,7 +31,7 @@ var (
 )
 
 func (s *RichtextFacet_ByteSlice) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *RichtextFacet_ByteSlice) AppendCBOR(buf []byte) ([]byte, error) {
@@ -81,19 +82,17 @@ func (s *RichtextFacet_ByteSlice) UnmarshalCBORAt(data []byte, pos int) (int, er
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -158,7 +157,16 @@ var (
 )
 
 func (s *RichtextFacet_ByteSlice) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *RichtextFacet_ByteSlice) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *RichtextFacet_ByteSlice) AppendJSON(buf []byte) ([]byte, error) {
@@ -218,12 +226,12 @@ func (s *RichtextFacet_ByteSlice) UnmarshalJSONAt(data []byte, pos int) (int, er
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -245,6 +253,7 @@ func (s *RichtextFacet_ByteSlice) UnmarshalJSONAt(data []byte, pos int) (int, er
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -269,7 +278,7 @@ var (
 )
 
 func (s *RichtextFacet_Link) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *RichtextFacet_Link) AppendCBOR(buf []byte) ([]byte, error) {
@@ -315,19 +324,17 @@ func (s *RichtextFacet_Link) UnmarshalCBORAt(data []byte, pos int) (int, error) 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -377,7 +384,16 @@ var (
 )
 
 func (s *RichtextFacet_Link) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *RichtextFacet_Link) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *RichtextFacet_Link) AppendJSON(buf []byte) ([]byte, error) {
@@ -431,12 +447,12 @@ func (s *RichtextFacet_Link) UnmarshalJSONAt(data []byte, pos int) (int, error) 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -453,6 +469,7 @@ func (s *RichtextFacet_Link) UnmarshalJSONAt(data []byte, pos int) (int, error) 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -483,6 +500,15 @@ func (u RichtextFacet_Features) MarshalJSON() ([]byte, error) {
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u RichtextFacet_Features) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u RichtextFacet_Features) AppendJSON(buf []byte) ([]byte, error) {
 	if u.RichtextFacet_Mention.HasVal() {
 		v := *u.RichtextFacet_Mention.Val()
@@ -511,18 +537,14 @@ func (u *RichtextFacet_Features) UnmarshalJSON(data []byte) error {
 }
 
 func (u *RichtextFacet_Features) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "app.bsky.richtext.facet#mention":
 		var v RichtextFacet_Mention
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -530,7 +552,7 @@ func (u *RichtextFacet_Features) UnmarshalJSONAt(data []byte, pos int) (int, err
 		return endPos, nil
 	case "app.bsky.richtext.facet#link":
 		var v RichtextFacet_Link
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -538,14 +560,18 @@ func (u *RichtextFacet_Features) UnmarshalJSONAt(data []byte, pos int) (int, err
 		return endPos, nil
 	case "app.bsky.richtext.facet#tag":
 		var v RichtextFacet_Tag
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.RichtextFacet_Tag = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -712,19 +738,17 @@ func (s *RichtextFacet) UnmarshalCBORAt(data []byte, pos int) (int, error) {
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -793,7 +817,16 @@ var (
 )
 
 func (s *RichtextFacet) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *RichtextFacet) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *RichtextFacet) AppendJSON(buf []byte) ([]byte, error) {
@@ -870,12 +903,12 @@ func (s *RichtextFacet) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -919,6 +952,7 @@ func (s *RichtextFacet) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -943,7 +977,7 @@ var (
 )
 
 func (s *RichtextFacet_Mention) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *RichtextFacet_Mention) AppendCBOR(buf []byte) ([]byte, error) {
@@ -989,19 +1023,17 @@ func (s *RichtextFacet_Mention) UnmarshalCBORAt(data []byte, pos int) (int, erro
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -1051,7 +1083,16 @@ var (
 )
 
 func (s *RichtextFacet_Mention) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *RichtextFacet_Mention) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *RichtextFacet_Mention) AppendJSON(buf []byte) ([]byte, error) {
@@ -1105,12 +1146,12 @@ func (s *RichtextFacet_Mention) UnmarshalJSONAt(data []byte, pos int) (int, erro
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1127,6 +1168,7 @@ func (s *RichtextFacet_Mention) UnmarshalJSONAt(data []byte, pos int) (int, erro
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1151,7 +1193,7 @@ var (
 )
 
 func (s *RichtextFacet_Tag) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *RichtextFacet_Tag) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1197,19 +1239,17 @@ func (s *RichtextFacet_Tag) UnmarshalCBORAt(data []byte, pos int) (int, error) {
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -1259,7 +1299,16 @@ var (
 )
 
 func (s *RichtextFacet_Tag) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *RichtextFacet_Tag) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *RichtextFacet_Tag) AppendJSON(buf []byte) ([]byte, error) {
@@ -1313,12 +1362,12 @@ func (s *RichtextFacet_Tag) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1335,6 +1384,7 @@ func (s *RichtextFacet_Tag) UnmarshalJSONAt(data []byte, pos int) (int, error) {
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)

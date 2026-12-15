@@ -8,9 +8,10 @@ import (
 	"github.com/jcalabro/atmos/lexicon"
 )
 
-// genJSONMethods generates MarshalJSON/AppendJSON and UnmarshalJSON/UnmarshalJSONAt methods.
+// genJSONMethods generates MarshalJSON/MarshalJSONTo/AppendJSON and UnmarshalJSON/UnmarshalJSONAt methods.
 func (g *fileGen) genJSONMethods(typeName string, obj *lexicon.Object, isRecord bool) (string, error) {
 	g.addCBORImport() // JSON helpers live in the cbor package.
+	g.imports["encoding/json/jsontext"] = true
 
 	requiredSet := makeSet(obj.Required)
 	nullableSet := makeSet(obj.Nullable)
@@ -79,9 +80,19 @@ func (g *fileGen) genJSONMethods(typeName string, obj *lexicon.Object, isRecord 
 }
 
 func (g *fileGen) genMarshalJSON(buf *strings.Builder, typeName string, fields []fieldInfo) {
+	initCap := g.staticMarshalCap(fields, true)
 	// MarshalJSON thin wrapper.
 	fmt.Fprintf(buf, "func (s *%s) MarshalJSON() ([]byte, error) {\n", typeName)
-	buf.WriteString("\treturn s.AppendJSON(make([]byte, 0, 256))\n")
+	fmt.Fprintf(buf, "\treturn s.AppendJSON(make([]byte, 0, %d))\n", initCap)
+	buf.WriteString("}\n\n")
+
+	// MarshalJSONTo implements encoding/json/v2.MarshalerTo using a stack scratch
+	// buffer so stdlib json.Marshal performs zero intermediate heap allocations.
+	fmt.Fprintf(buf, "func (s *%s) MarshalJSONTo(enc *jsontext.Encoder) error {\n", typeName)
+	fmt.Fprintf(buf, "\tvar scratch [%d]byte\n", initCap)
+	buf.WriteString("\tbuf, err := s.AppendJSON(scratch[:0])\n")
+	buf.WriteString("\tif err != nil { return err }\n")
+	buf.WriteString("\treturn enc.WriteValue(buf)\n")
 	buf.WriteString("}\n\n")
 
 	// AppendJSON
@@ -263,10 +274,10 @@ func (g *fileGen) genUnmarshalJSON(buf *strings.Builder, typeName string, fields
 	buf.WriteString("\t\tvar done bool\n")
 	buf.WriteString("\t\tpos, done = cbor.ReadJSONObjectEnd(data, pos)\n")
 	buf.WriteString("\t\tif done { return pos, nil }\n")
-	buf.WriteString("\t\tvar key string\n")
-	buf.WriteString("\t\tkey, pos, err = cbor.ReadJSONKey(data, pos)\n")
+	buf.WriteString("\t\tvar keyBytes []byte\n")
+	buf.WriteString("\t\tkeyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)\n")
 	buf.WriteString("\t\tif err != nil { return 0, err }\n")
-	buf.WriteString("\t\tswitch key {\n")
+	buf.WriteString("\t\tswitch string(keyBytes) {\n")
 
 	for _, f := range fields {
 		fmt.Fprintf(buf, "\t\tcase %q:\n", f.jsonName)
@@ -277,6 +288,7 @@ func (g *fileGen) genUnmarshalJSON(buf *strings.Builder, typeName string, fields
 	buf.WriteString("\t\t\tvalueStart := pos\n")
 	buf.WriteString("\t\t\tpos, err = cbor.SkipJSONValue(data, pos)\n")
 	buf.WriteString("\t\t\tif err != nil { return 0, err }\n")
+	buf.WriteString("\t\t\tkey := string(keyBytes)\n")
 	buf.WriteString("\t\t\ts.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})\n")
 	buf.WriteString("\t\t}\n")
 	buf.WriteString("\t\tpos = cbor.SkipJSONComma(data, pos)\n")

@@ -95,9 +95,11 @@ func (c *Commit) UnsignedBytes() ([]byte, error) {
 	if !validCommitVersion(c.Version) {
 		return nil, fmt.Errorf("repo: unsupported commit version %d, expected 2 or 3", c.Version)
 	}
+	buf := make([]byte, 0, 128+len(c.DID)+len(c.Rev))
+	return c.appendUnsignedBytes(buf), nil
+}
 
-	buf := make([]byte, 0, 192+len(c.DID)+len(c.Rev))
-
+func (c *Commit) appendUnsignedBytes(buf []byte) []byte {
 	buf = cbor.AppendMapHeader(buf, 5)
 
 	// "did"
@@ -122,18 +124,28 @@ func (c *Commit) UnsignedBytes() ([]byte, error) {
 
 	// "version"
 	buf = append(buf, commitKeyVersion...)
-	buf = cbor.AppendUint(buf, uint64(c.Version))
-
-	return buf, nil
+	return cbor.AppendUint(buf, uint64(c.Version))
 }
 
 // Sign signs the commit with the given private key.
 func (c *Commit) Sign(key crypto.PrivateKey) error {
-	unsigned, err := c.UnsignedBytes()
-	if err != nil {
-		return fmt.Errorf("repo: encoding unsigned commit: %w", err)
+	if !validCommitVersion(c.Version) {
+		return fmt.Errorf("repo: encoding unsigned commit: repo: unsupported commit version %d, expected 2 or 3", c.Version)
 	}
-	sig, err := key.HashAndSign(unsigned)
+	var scratch [256]byte
+	unsigned := c.appendUnsignedBytes(scratch[:0])
+	var (
+		sig []byte
+		err error
+	)
+	switch k := key.(type) {
+	case *crypto.P256PrivateKey:
+		sig, err = k.HashAndSign(unsigned)
+	case *crypto.K256PrivateKey:
+		sig, err = k.HashAndSign(unsigned)
+	default:
+		sig, err = key.HashAndSign(append([]byte(nil), unsigned...))
+	}
 	if err != nil {
 		return fmt.Errorf("repo: signing commit: %w", err)
 	}
@@ -146,86 +158,193 @@ func (c *Commit) VerifySignature(key crypto.PublicKey) error {
 	if len(c.Sig) == 0 {
 		return errors.New("repo: commit has no signature")
 	}
-	unsigned, err := c.UnsignedBytes()
-	if err != nil {
-		return fmt.Errorf("repo: encoding unsigned commit: %w", err)
+	if !validCommitVersion(c.Version) {
+		return fmt.Errorf("repo: encoding unsigned commit: repo: unsupported commit version %d, expected 2 or 3", c.Version)
 	}
-	return key.HashAndVerify(unsigned, c.Sig)
+	var scratch [256]byte
+	unsigned := c.appendUnsignedBytes(scratch[:0])
+	switch k := key.(type) {
+	case *crypto.P256PublicKey:
+		return k.HashAndVerify(unsigned, c.Sig)
+	case *crypto.K256PublicKey:
+		return k.HashAndVerify(unsigned, c.Sig)
+	default:
+		return key.HashAndVerify(append([]byte(nil), unsigned...), c.Sig)
+	}
 }
 
-// decodeCommit decodes a commit from DAG-CBOR bytes.
+type commitWithPrev struct {
+	c    Commit
+	prev cbor.CID
+}
+
+// decodeCommit decodes a commit directly from canonical DAG-CBOR bytes without
+// allocating an intermediate map[string]any.
 func decodeCommit(data []byte) (*Commit, error) {
-	val, err := cbor.Unmarshal(data)
-	if err != nil {
-		return nil, fmt.Errorf("repo: decoding commit: %w", err)
+	if len(data) == 0 {
+		return nil, errors.New("repo: decoding commit: cbor: empty input")
 	}
-	m, ok := val.(map[string]any)
-	if !ok {
+	if data[0]>>5 != 5 {
+		// Validate that the non-map CBOR item itself is well-formed before reporting type error.
+		end, err := cbor.SkipValue(data, 0)
+		if err != nil {
+			return nil, fmt.Errorf("repo: decoding commit: %w", err)
+		}
+		if err := cbor.CheckTrailingData(end, len(data)); err != nil {
+			return nil, fmt.Errorf("repo: decoding commit: %w", err)
+		}
 		return nil, errors.New("repo: commit is not a CBOR map")
 	}
 
-	c := &Commit{}
-
-	verVal, ok := m["version"]
-	if !ok {
-		return nil, errors.New("repo: commit missing 'version'")
+	count, pos, err := cbor.ReadMapHeader(data, 0)
+	if err != nil {
+		return nil, fmt.Errorf("repo: decoding commit: %w", err)
 	}
-	ver, ok := verVal.(int64)
-	if !ok {
-		return nil, errors.New("repo: commit 'version' is not an integer")
+
+	var (
+		prevKeyStart, prevKeyEnd int
+		didRaw, revRaw           string
+		sigBytes                 []byte
+		dataCID, prevCID         cbor.CID
+		ver                      int64
+		hasDID, hasRev, hasSig   bool
+		hasData, hasPrev, hasVer bool
+		typeErr                  error
+	)
+
+	recordTypeErr := func(msg string) error {
+		if typeErr == nil {
+			typeErr = errors.New(msg)
+		}
+		var skipErr error
+		pos, skipErr = cbor.SkipValue(data, pos)
+		return skipErr
+	}
+
+	for i := range count {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
+		if err != nil {
+			return nil, fmt.Errorf("repo: decoding commit: %w", err)
+		}
+		if i > 0 {
+			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
+				return nil, fmt.Errorf("repo: decoding commit: %w", err)
+			}
+		}
+		prevKeyStart, prevKeyEnd = keyStart, keyEnd
+		pos = newPos
+
+		if pos >= len(data) {
+			return nil, errors.New("repo: decoding commit: cbor: unexpected end of data")
+		}
+
+		switch string(data[keyStart:keyEnd]) {
+		case "did":
+			hasDID = true
+			if data[pos]>>5 != 3 {
+				if err := recordTypeErr("repo: commit 'did' is not a string"); err != nil {
+					return nil, fmt.Errorf("repo: decoding commit: %w", err)
+				}
+				continue
+			}
+			didRaw, pos, err = cbor.ReadText(data, pos)
+		case "rev":
+			hasRev = true
+			if data[pos]>>5 != 3 {
+				if err := recordTypeErr("repo: commit 'rev' is not a string"); err != nil {
+					return nil, fmt.Errorf("repo: decoding commit: %w", err)
+				}
+				continue
+			}
+			revRaw, pos, err = cbor.ReadText(data, pos)
+		case "sig":
+			hasSig = true
+			if data[pos]>>5 != 2 {
+				if err := recordTypeErr("repo: commit 'sig' is not bytes"); err != nil {
+					return nil, fmt.Errorf("repo: decoding commit: %w", err)
+				}
+				continue
+			}
+			sigBytes, pos, err = cbor.ReadBytes(data, pos)
+		case "data":
+			hasData = true
+			if data[pos]>>5 != 6 {
+				if err := recordTypeErr("repo: commit 'data' is not a CID"); err != nil {
+					return nil, fmt.Errorf("repo: decoding commit: %w", err)
+				}
+				continue
+			}
+			dataCID, pos, err = cbor.ReadCIDLink(data, pos)
+		case "prev":
+			if cbor.IsNull(data, pos) {
+				pos++
+				continue
+			}
+			if data[pos]>>5 != 6 {
+				if err := recordTypeErr("repo: commit 'prev' is not a CID"); err != nil {
+					return nil, fmt.Errorf("repo: decoding commit: %w", err)
+				}
+				continue
+			}
+			hasPrev = true
+			prevCID, pos, err = cbor.ReadCIDLink(data, pos)
+		case "version":
+			hasVer = true
+			if m := data[pos] >> 5; m != 0 && m != 1 {
+				if err := recordTypeErr("repo: commit 'version' is not an integer"); err != nil {
+					return nil, fmt.Errorf("repo: decoding commit: %w", err)
+				}
+				continue
+			}
+			ver, pos, err = cbor.ReadInt(data, pos)
+		default:
+			pos, err = cbor.SkipValue(data, pos)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("repo: decoding commit: %w", err)
+		}
+	}
+
+	if err := cbor.CheckTrailingData(pos, len(data)); err != nil {
+		return nil, fmt.Errorf("repo: decoding commit: %w", err)
+	}
+	if typeErr != nil {
+		return nil, typeErr
+	}
+
+	if !hasVer {
+		return nil, errors.New("repo: commit missing 'version'")
 	}
 	if ver != 2 && ver != 3 {
 		return nil, fmt.Errorf("repo: unsupported commit version %d, expected 2 or 3", ver)
 	}
-	c.Version = ver
-
-	didVal, ok := m["did"]
-	if !ok {
+	if !hasDID {
 		return nil, errors.New("repo: commit missing 'did'")
 	}
-	did, ok := didVal.(string)
-	if !ok {
-		return nil, errors.New("repo: commit 'did' is not a string")
-	}
-	c.DID = did
-
-	dataVal, ok := m["data"]
-	if !ok {
+	if !hasData {
 		return nil, errors.New("repo: commit missing 'data'")
 	}
-	dataCID, ok := dataVal.(cbor.CID)
-	if !ok {
-		return nil, errors.New("repo: commit 'data' is not a CID")
-	}
-	c.Data = dataCID
-
-	if prevVal, ok := m["prev"]; ok && prevVal != nil {
-		prevCID, ok := prevVal.(cbor.CID)
-		if !ok {
-			return nil, errors.New("repo: commit 'prev' is not a CID")
-		}
-		c.Prev = &prevCID
-	}
-
-	if revVal, ok := m["rev"]; ok {
-		rev, ok := revVal.(string)
-		if !ok {
-			return nil, errors.New("repo: commit 'rev' is not a string")
-		}
-		c.Rev = rev
-	} else if ver == 3 {
+	if !hasRev && ver == 3 {
 		return nil, errors.New("repo: v3 commit missing required 'rev'")
 	}
-
-	if sigVal, ok := m["sig"]; ok {
-		sig, ok := sigVal.([]byte)
-		if !ok {
-			return nil, errors.New("repo: commit 'sig' is not bytes")
-		}
-		c.Sig = sig
-	} else if ver == 3 {
+	if !hasSig && ver == 3 {
 		return nil, errors.New("repo: v3 commit missing required 'sig'")
 	}
 
-	return c, nil
+	var strScratch [128]byte
+	sb := append(strScratch[:0], didRaw...)
+	sb = append(sb, revRaw...)
+	ownedStr := string(sb)
+
+	w := &commitWithPrev{}
+	w.c.Version = ver
+	w.c.DID = ownedStr[:len(didRaw)]
+	w.c.Rev = ownedStr[len(didRaw):]
+	w.c.Data = dataCID
+	w.c.Sig = sigBytes
+	if hasPrev {
+		w.prev = prevCID
+		w.c.Prev = &w.prev
+	}
+	return &w.c, nil
 }

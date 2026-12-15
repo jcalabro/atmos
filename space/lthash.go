@@ -2,19 +2,18 @@ package space
 
 import (
 	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"sync"
 
 	"github.com/jcalabro/atmos"
 	"lukechampine.com/blake3"
+	"lukechampine.com/blake3/guts"
 )
 
 type blake3Scratch struct {
-	hsh    *blake3.Hasher
-	buf    [LtHashStateSize]byte
-	keyBuf [1024]byte
+	hsh *blake3.Hasher
+	buf [LtHashStateSize]byte
 }
 
 var blake3Pool = sync.Pool{
@@ -111,52 +110,73 @@ func (h *LtHash) Clone() *LtHash {
 }
 
 func (h *LtHash) mixRecord(collection atmos.NSID, rkey atmos.RecordKey, cidStr string, add bool) {
-	sc, _ := blake3Pool.Get().(*blake3Scratch)
-	defer blake3Pool.Put(sc)
-
 	need := len(collection) + 1 + len(rkey) + 1 + len(cidStr)
-	var key []byte
-	if need <= len(sc.keyBuf) {
-		key = sc.keyBuf[:0]
-	} else {
-		key = make([]byte, 0, need)
+	if need <= 512 {
+		var keyBuf [512]byte
+		pos := copy(keyBuf[:], collection)
+		keyBuf[pos] = '/'
+		pos++
+		pos += copy(keyBuf[pos:], rkey)
+		keyBuf[pos] = '/'
+		pos++
+		pos += copy(keyBuf[pos:], cidStr)
+		h.mixSmall(keyBuf[:pos], add)
+		return
 	}
+	key := make([]byte, 0, need)
 	key = append(key, collection...)
 	key = append(key, '/')
 	key = append(key, rkey...)
 	key = append(key, '/')
 	key = append(key, cidStr...)
-	h.mixWithScratch(sc, key, add)
+	h.mixBytes(key, add)
 }
 
 func (h *LtHash) mixBytes(input []byte, add bool) {
+	// Fast stack-only path for single-chunk inputs (<= 1024 bytes): zero
+	// sync.Pool lock/unlock and zero Hasher/OutputReader wrapper overhead.
+	if len(input) <= guts.ChunkSize {
+		h.mixSmall(input, add)
+		return
+	}
 	sc, _ := blake3Pool.Get().(*blake3Scratch)
 	defer blake3Pool.Put(sc)
-	h.mixWithScratch(sc, input, add)
-}
-
-func (h *LtHash) mixWithScratch(sc *blake3Scratch, input []byte, add bool) {
 	sc.hsh.Reset()
 	_, _ = sc.hsh.Write(input)
 	xof := sc.hsh.XOF()
-	// Two 1024-byte reads avoid blake3's >1024B internal goroutine fan-out.
 	_, _ = xof.Read(sc.buf[:1024])
 	_, _ = xof.Read(sc.buf[1024:2048])
+	if add {
+		ltHashAdd2048(&h.state, &sc.buf)
+	} else {
+		ltHashSub2048(&h.state, &sc.buf)
+	}
+}
 
-	const msbMask = uint64(0x8000800080008000)
-	const loMask = ^msbMask
-	for i := 0; i < LtHashStateSize; i += 8 {
-		a := binary.LittleEndian.Uint64(h.state[i : i+8])
-		b := binary.LittleEndian.Uint64(sc.buf[i : i+8])
-		var res uint64
-		if add {
-			lo := (a & loMask) + (b & loMask)
-			res = lo ^ ((a ^ b) & msbMask)
-		} else {
-			diff := (a | msbMask) - (b & loMask)
-			res = diff ^ ((a ^ ^b) & msbMask)
+func (h *LtHash) mixSmall(input []byte, add bool) {
+	var n guts.Node
+	if len(input) <= guts.BlockSize {
+		n = guts.Node{
+			CV:       guts.IV,
+			Block:    guts.PadBlock(input),
+			BlockLen: uint32(len(input)),
+			Flags:    guts.FlagChunkStart | guts.FlagChunkEnd | guts.FlagRoot,
 		}
-		binary.LittleEndian.PutUint64(h.state[i:i+8], res)
+	} else {
+		n = guts.CompressSlice(input, &guts.IV, 0, 0)
+		n.Flags |= guts.FlagRoot
+	}
+
+	var xof [LtHashStateSize]byte
+	n.Counter = 0
+	guts.CompressBlocks((*[1024]byte)(xof[:1024]), n)
+	n.Counter = 16
+	guts.CompressBlocks((*[1024]byte)(xof[1024:2048]), n)
+
+	if add {
+		ltHashAdd2048(&h.state, &xof)
+	} else {
+		ltHashSub2048(&h.state, &xof)
 	}
 }
 

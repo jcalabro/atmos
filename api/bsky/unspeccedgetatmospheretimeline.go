@@ -5,6 +5,7 @@ package bsky
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	comatproto "github.com/jcalabro/atmos/api/comatproto"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
@@ -41,7 +42,7 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityActorGroup) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityActorGroup) AppendCBOR(buf []byte) ([]byte, error) {
@@ -130,19 +131,17 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityActorGroup) UnmarshalCBORAt(data
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 2:
@@ -262,7 +261,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityActorGroup) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *UnspeccedGetAtmosphereTimeline_ActivityActorGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityActorGroup) AppendJSON(buf []byte) ([]byte, error) {
@@ -359,12 +367,12 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityActorGroup) UnmarshalJSONAt(data
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -428,6 +436,7 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityActorGroup) UnmarshalJSONAt(data
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -517,19 +526,17 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityGroupItem) UnmarshalCBORAt(data 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -594,7 +601,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityGroupItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *UnspeccedGetAtmosphereTimeline_ActivityGroupItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityGroupItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -660,12 +676,12 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityGroupItem) UnmarshalJSONAt(data 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -687,6 +703,7 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityGroupItem) UnmarshalJSONAt(data 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -720,6 +737,15 @@ type UnspeccedGetAtmosphereTimeline_ActivityItem_View struct {
 
 func (u UnspeccedGetAtmosphereTimeline_ActivityItem_View) MarshalJSON() ([]byte, error) {
 	return u.AppendJSON(make([]byte, 0, 256))
+}
+
+func (u UnspeccedGetAtmosphereTimeline_ActivityItem_View) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (u UnspeccedGetAtmosphereTimeline_ActivityItem_View) AppendJSON(buf []byte) ([]byte, error) {
@@ -760,18 +786,14 @@ func (u *UnspeccedGetAtmosphereTimeline_ActivityItem_View) UnmarshalJSON(data []
 }
 
 func (u *UnspeccedGetAtmosphereTimeline_ActivityItem_View) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "app.bsky.embed.external#viewArticle":
 		var v EmbedExternal_ViewArticle
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -779,7 +801,7 @@ func (u *UnspeccedGetAtmosphereTimeline_ActivityItem_View) UnmarshalJSONAt(data 
 		return endPos, nil
 	case "app.bsky.embed.external#viewArticlePublication":
 		var v EmbedExternal_ViewArticlePublication
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -787,7 +809,7 @@ func (u *UnspeccedGetAtmosphereTimeline_ActivityItem_View) UnmarshalJSONAt(data 
 		return endPos, nil
 	case "app.bsky.embed.external#viewGallery":
 		var v EmbedExternal_ViewGallery
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -795,7 +817,7 @@ func (u *UnspeccedGetAtmosphereTimeline_ActivityItem_View) UnmarshalJSONAt(data 
 		return endPos, nil
 	case "app.bsky.embed.external#viewLivestream":
 		var v EmbedExternal_ViewLivestream
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -803,14 +825,18 @@ func (u *UnspeccedGetAtmosphereTimeline_ActivityItem_View) UnmarshalJSONAt(data 
 		return endPos, nil
 	case "app.bsky.feed.defs#postView":
 		var v FeedDefs_PostView
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.FeedDefs_PostView = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -931,7 +957,7 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityItem) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityItem) AppendCBOR(buf []byte) ([]byte, error) {
@@ -1127,19 +1153,17 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityItem) UnmarshalCBORAt(data []byt
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -1301,7 +1325,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityItem) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *UnspeccedGetAtmosphereTimeline_ActivityItem) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityItem) AppendJSON(buf []byte) ([]byte, error) {
@@ -1449,12 +1482,12 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityItem) UnmarshalJSONAt(data []byt
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1550,6 +1583,7 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityItem) UnmarshalJSONAt(data []byt
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1632,19 +1666,17 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityRecord) UnmarshalCBORAt(data []b
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -1718,6 +1750,15 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityRecord) MarshalJSON() ([]byte, e
 	return s.AppendJSON(make([]byte, 0, 256))
 }
 
+func (s *UnspeccedGetAtmosphereTimeline_ActivityRecord) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (s *UnspeccedGetAtmosphereTimeline_ActivityRecord) AppendJSON(buf []byte) ([]byte, error) {
 	buf = append(buf, '{')
 	first := true
@@ -1781,12 +1822,12 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityRecord) UnmarshalJSONAt(data []b
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -1813,6 +1854,7 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityRecord) UnmarshalJSONAt(data []b
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -1925,19 +1967,17 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityRelatedGroup) UnmarshalCBORAt(da
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -2034,7 +2074,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityRelatedGroup) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *UnspeccedGetAtmosphereTimeline_ActivityRelatedGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivityRelatedGroup) AppendJSON(buf []byte) ([]byte, error) {
@@ -2122,12 +2171,12 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityRelatedGroup) UnmarshalJSONAt(da
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2198,6 +2247,7 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivityRelatedGroup) UnmarshalJSONAt(da
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2231,6 +2281,15 @@ func (u UnspeccedGetAtmosphereTimeline_ActivitySubject_View) MarshalJSON() ([]by
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u UnspeccedGetAtmosphereTimeline_ActivitySubject_View) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u UnspeccedGetAtmosphereTimeline_ActivitySubject_View) AppendJSON(buf []byte) ([]byte, error) {
 	if u.EmbedExternal_ViewArticle.HasVal() {
 		v := *u.EmbedExternal_ViewArticle.Val()
@@ -2259,18 +2318,14 @@ func (u *UnspeccedGetAtmosphereTimeline_ActivitySubject_View) UnmarshalJSON(data
 }
 
 func (u *UnspeccedGetAtmosphereTimeline_ActivitySubject_View) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "app.bsky.embed.external#viewArticle":
 		var v EmbedExternal_ViewArticle
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -2278,7 +2333,7 @@ func (u *UnspeccedGetAtmosphereTimeline_ActivitySubject_View) UnmarshalJSONAt(da
 		return endPos, nil
 	case "app.bsky.embed.external#viewArticlePublication":
 		var v EmbedExternal_ViewArticlePublication
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -2286,14 +2341,18 @@ func (u *UnspeccedGetAtmosphereTimeline_ActivitySubject_View) UnmarshalJSONAt(da
 		return endPos, nil
 	case "app.bsky.embed.external#viewGallery":
 		var v EmbedExternal_ViewGallery
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.EmbedExternal_ViewGallery = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -2386,7 +2445,7 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivitySubject) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivitySubject) AppendCBOR(buf []byte) ([]byte, error) {
@@ -2526,19 +2585,17 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivitySubject) UnmarshalCBORAt(data []
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 3:
@@ -2651,7 +2708,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivitySubject) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 1024))
+}
+
+func (s *UnspeccedGetAtmosphereTimeline_ActivitySubject) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [1024]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivitySubject) AppendJSON(buf []byte) ([]byte, error) {
@@ -2763,12 +2829,12 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivitySubject) UnmarshalJSONAt(data []
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -2823,6 +2889,7 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivitySubject) UnmarshalJSONAt(data []
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -2857,7 +2924,7 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivitySubjectGroup) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 512))
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivitySubjectGroup) AppendCBOR(buf []byte) ([]byte, error) {
@@ -2968,19 +3035,17 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivitySubjectGroup) UnmarshalCBORAt(da
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 2:
@@ -3122,7 +3187,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivitySubjectGroup) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *UnspeccedGetAtmosphereTimeline_ActivitySubjectGroup) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ActivitySubjectGroup) AppendJSON(buf []byte) ([]byte, error) {
@@ -3234,12 +3308,12 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivitySubjectGroup) UnmarshalJSONAt(da
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3325,6 +3399,7 @@ func (s *UnspeccedGetAtmosphereTimeline_ActivitySubjectGroup) UnmarshalJSONAt(da
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3340,6 +3415,15 @@ var (
 
 func (s *UnspeccedGetAtmosphereTimeline_Output) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *UnspeccedGetAtmosphereTimeline_Output) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_Output) AppendJSON(buf []byte) ([]byte, error) {
@@ -3412,12 +3496,12 @@ func (s *UnspeccedGetAtmosphereTimeline_Output) UnmarshalJSONAt(data []byte, pos
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -3470,6 +3554,7 @@ func (s *UnspeccedGetAtmosphereTimeline_Output) UnmarshalJSONAt(data []byte, pos
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -3556,19 +3641,17 @@ func (s *UnspeccedGetAtmosphereTimeline_Output) UnmarshalCBORAt(data []byte, pos
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -3656,6 +3739,15 @@ func (u UnspeccedGetAtmosphereTimeline_Output_Feed) MarshalJSON() ([]byte, error
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u UnspeccedGetAtmosphereTimeline_Output_Feed) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u UnspeccedGetAtmosphereTimeline_Output_Feed) AppendJSON(buf []byte) ([]byte, error) {
 	if u.UnspeccedGetAtmosphereTimeline_ActivityItem.HasVal() {
 		v := *u.UnspeccedGetAtmosphereTimeline_ActivityItem.Val()
@@ -3684,18 +3776,14 @@ func (u *UnspeccedGetAtmosphereTimeline_Output_Feed) UnmarshalJSON(data []byte) 
 }
 
 func (u *UnspeccedGetAtmosphereTimeline_Output_Feed) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "app.bsky.unspecced.getAtmosphereTimeline#activityItem":
 		var v UnspeccedGetAtmosphereTimeline_ActivityItem
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -3703,7 +3791,7 @@ func (u *UnspeccedGetAtmosphereTimeline_Output_Feed) UnmarshalJSONAt(data []byte
 		return endPos, nil
 	case "app.bsky.unspecced.getAtmosphereTimeline#activityActorGroup":
 		var v UnspeccedGetAtmosphereTimeline_ActivityActorGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -3711,14 +3799,18 @@ func (u *UnspeccedGetAtmosphereTimeline_Output_Feed) UnmarshalJSONAt(data []byte
 		return endPos, nil
 	case "app.bsky.unspecced.getAtmosphereTimeline#activitySubjectGroup":
 		var v UnspeccedGetAtmosphereTimeline_ActivitySubjectGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.UnspeccedGetAtmosphereTimeline_ActivitySubjectGroup = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -3837,7 +3929,7 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ViewerState) MarshalCBOR() ([]byte, error) {
-	return s.AppendCBOR(make([]byte, 0, 256))
+	return s.AppendCBOR(make([]byte, 0, 128))
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ViewerState) AppendCBOR(buf []byte) ([]byte, error) {
@@ -3883,19 +3975,17 @@ func (s *UnspeccedGetAtmosphereTimeline_ViewerState) UnmarshalCBORAt(data []byte
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:
@@ -3945,7 +4035,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereTimeline_ViewerState) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 128))
+}
+
+func (s *UnspeccedGetAtmosphereTimeline_ViewerState) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [128]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereTimeline_ViewerState) AppendJSON(buf []byte) ([]byte, error) {
@@ -3999,12 +4098,12 @@ func (s *UnspeccedGetAtmosphereTimeline_ViewerState) UnmarshalJSONAt(data []byte
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -4021,6 +4120,7 @@ func (s *UnspeccedGetAtmosphereTimeline_ViewerState) UnmarshalJSONAt(data []byte
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)

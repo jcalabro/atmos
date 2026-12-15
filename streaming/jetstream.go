@@ -2,9 +2,13 @@ package streaming
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
+	"unsafe"
 
 	"github.com/jcalabro/atmos/api/comatproto"
+	"github.com/jcalabro/atmos/cbor"
 )
 
 // Jetstream event kind constants.
@@ -58,71 +62,313 @@ func (e *JetstreamError) Error() string {
 	return fmt.Sprintf("jetstream: %s: %s", e.ErrorType, e.Message)
 }
 
-// jetstreamRawFrame is used for initial JSON unmarshaling to detect whether
-// a frame is an event or an error. Both shapes are attempted in one pass.
-type jetstreamRawFrame struct {
-	JetstreamEvent
-
-	// Error fields (only present on error frames).
-	ErrorType string `json:"error"`
-	Message   string `json:"message"`
+type jetstreamEventCommitAlloc struct {
+	evt    JetstreamEvent
+	commit JetstreamCommit
+	strBuf [192]byte
 }
 
-// decodeJetstreamFrame decodes a Jetstream JSON text frame into an Event.
-// Error frames are returned as *JetstreamError errors.
+// decodeJetstreamFrame decodes a Jetstream JSON text frame into an Event
+// without reflection overhead. Error frames are returned as *JetstreamError errors.
 func decodeJetstreamFrame(data []byte) (Event, error) {
-	var raw jetstreamRawFrame
-	if err := json.Unmarshal(data, &raw); err != nil {
+	pos, err := cbor.ReadJSONObjectStart(data, 0)
+	if err != nil {
 		return Event{}, fmt.Errorf("decode jetstream frame: %w", err)
 	}
 
-	// Error frames have the "error" key set.
-	if raw.ErrorType != "" {
+	alloc := &jetstreamEventCommitAlloc{}
+	strPos := 0
+	var hasCommit bool
+	var errorType, errMsg string
+
+	first := true
+	for {
+		if end, ok := cbor.ReadJSONObjectEnd(data, pos); ok {
+			pos = end
+			break
+		}
+		if !first {
+			pos = cbor.SkipJSONWS(data, pos)
+			if pos >= len(data) || data[pos] != ',' {
+				return Event{}, errors.New("decode jetstream frame: expected ',' or '}'")
+			}
+			pos = cbor.SkipJSONWS(data, pos+1)
+			if pos < len(data) && data[pos] == '}' {
+				return Event{}, errors.New("decode jetstream frame: trailing comma")
+			}
+		}
+		first = false
+
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
+		if err != nil {
+			return Event{}, fmt.Errorf("decode jetstream frame: %w", err)
+		}
+		switch string(keyBytes) {
+		case "did":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				alloc.evt.DID, pos, err = readJetstreamString(data, pos, alloc, &strPos)
+			}
+		case "time_us":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				alloc.evt.TimeUS, pos, err = cbor.ReadJSONInt(data, pos)
+			}
+		case "cursor":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				alloc.evt.Cursor, pos, err = readJetstreamUint64(data, pos)
+			}
+		case "kind":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				alloc.evt.Kind, pos, err = readJetstreamKind(data, pos)
+			}
+		case "commit":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				pos, err = decodeJetstreamCommitAt(data, pos, alloc, &strPos)
+				hasCommit = true
+			}
+		case "account":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				var acc comatproto.SyncSubscribeRepos_Account
+				pos, err = acc.UnmarshalJSONAt(data, pos)
+				if err == nil {
+					alloc.evt.Account = &acc
+				}
+			}
+		case "identity":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				var ident comatproto.SyncSubscribeRepos_Identity
+				pos, err = ident.UnmarshalJSONAt(data, pos)
+				if err == nil {
+					alloc.evt.Identity = &ident
+				}
+			}
+		case "error":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				errorType, pos, err = cbor.ReadJSONString(data, pos)
+			}
+		case "message":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				errMsg, pos, err = cbor.ReadJSONString(data, pos)
+			}
+		default:
+			pos, err = cbor.SkipJSONValue(data, pos)
+		}
+		if err != nil {
+			return Event{}, fmt.Errorf("decode jetstream frame: %w", err)
+		}
+	}
+
+	if rest := cbor.SkipJSONWS(data, pos); rest != len(data) {
+		return Event{}, fmt.Errorf("decode jetstream frame: %d trailing bytes", len(data)-rest)
+	}
+
+	if errorType != "" {
 		return Event{}, &JetstreamError{
-			ErrorType: raw.ErrorType,
-			Message:   raw.Message,
+			ErrorType: errorType,
+			Message:   errMsg,
 		}
 	}
 
-	js := &JetstreamEvent{
-		DID:      raw.DID,
-		TimeUS:   raw.TimeUS,
-		Cursor:   raw.Cursor,
-		Kind:     raw.Kind,
-		Commit:   raw.Commit,
-		Account:  raw.Account,
-		Identity: raw.Identity,
+	if hasCommit {
+		alloc.evt.Commit = &alloc.commit
 	}
 
-	evt := Event{
-		Jetstream: js,
-	}
-
-	switch raw.Kind {
+	switch alloc.evt.Kind {
 	case JetstreamKindCommit:
-		// Commit events have no seq at the top level in Jetstream;
-		// cursor tracking uses time_us.
+		return Event{Jetstream: &alloc.evt}, nil
 	case JetstreamKindAccount:
-		evt.Account = raw.Account
-		if raw.Account != nil {
-			evt.Seq = raw.Account.Seq
+		evt := Event{
+			Jetstream: &alloc.evt,
+			Account:   alloc.evt.Account,
 		}
+		if alloc.evt.Account != nil {
+			evt.Seq = alloc.evt.Account.Seq
+		}
+		return evt, nil
 	case JetstreamKindIdentity:
-		evt.Identity = raw.Identity
-		if raw.Identity != nil {
-			evt.Seq = raw.Identity.Seq
+		evt := Event{
+			Jetstream: &alloc.evt,
+			Identity:  alloc.evt.Identity,
 		}
+		if alloc.evt.Identity != nil {
+			evt.Seq = alloc.evt.Identity.Seq
+		}
+		return evt, nil
 	default:
-		if raw.Kind == "" {
-			return Event{}, fmt.Errorf("decode jetstream frame: missing kind field")
+		if alloc.evt.Kind == "" {
+			return Event{}, errors.New("decode jetstream frame: missing kind field")
 		}
-		// A well-formed frame with a kind this build doesn't know —
-		// forward compatibility, same contract as an unknown firehose
-		// frame type. T carries the JSON kind; Op is 1 by convention
-		// (Jetstream JSON has no op field). Seq is time_us, Jetstream's
-		// cursor unit; gap accounting doesn't apply (isJetstream).
-		return Event{}, &UnknownFrameError{T: raw.Kind, Op: 1, Seq: raw.TimeUS, Frame: data}
+		return Event{}, &UnknownFrameError{T: alloc.evt.Kind, Op: 1, Seq: alloc.evt.TimeUS, Frame: data}
 	}
+}
 
-	return evt, nil
+func decodeJetstreamCommitAt(data []byte, pos int, alloc *jetstreamEventCommitAlloc, strPos *int) (int, error) {
+	jc := &alloc.commit
+	pos, err := cbor.ReadJSONObjectStart(data, pos)
+	if err != nil {
+		return 0, err
+	}
+	first := true
+	for {
+		if end, ok := cbor.ReadJSONObjectEnd(data, pos); ok {
+			return end, nil
+		}
+		if !first {
+			pos = cbor.SkipJSONWS(data, pos)
+			if pos >= len(data) || data[pos] != ',' {
+				return 0, errors.New("expected ',' or '}' in commit object")
+			}
+			pos = cbor.SkipJSONWS(data, pos+1)
+			if pos < len(data) && data[pos] == '}' {
+				return 0, errors.New("trailing comma in commit object")
+			}
+		}
+		first = false
+
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		switch string(keyBytes) {
+		case "rev":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				jc.Rev, pos, err = readJetstreamString(data, pos, alloc, strPos)
+			}
+		case "operation":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				jc.Operation, pos, err = readJetstreamOp(data, pos)
+			}
+		case "collection":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				jc.Collection, pos, err = readJetstreamString(data, pos, alloc, strPos)
+			}
+		case "rkey":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				jc.RKey, pos, err = readJetstreamString(data, pos, alloc, strPos)
+			}
+		case "record":
+			start := cbor.SkipJSONWS(data, pos)
+			pos, err = cbor.SkipJSONValue(data, start)
+			if err == nil {
+				jc.Record = json.RawMessage(data[start:pos:pos])
+			}
+		case "cid":
+			if cbor.IsJSONNull(data, pos) {
+				pos, err = cbor.SkipJSONNull(data, pos)
+			} else {
+				jc.CID, pos, err = readJetstreamString(data, pos, alloc, strPos)
+			}
+		default:
+			pos, err = cbor.SkipJSONValue(data, pos)
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+}
+
+func readJetstreamString(data []byte, pos int, alloc *jetstreamEventCommitAlloc, strPos *int) (string, int, error) {
+	pos = cbor.SkipJSONWS(data, pos)
+	if pos < len(data) && data[pos] == '"' {
+		start := pos + 1
+		end := start
+		for end < len(data) {
+			c := data[end]
+			if c == '"' {
+				n := end - start
+				if n == 0 {
+					return "", end + 1, nil
+				}
+				if *strPos+n <= len(alloc.strBuf) {
+					off := *strPos
+					copy(alloc.strBuf[off:off+n], data[start:end])
+					*strPos = off + n
+					return unsafe.String(&alloc.strBuf[off], n), end + 1, nil
+				}
+				return string(data[start:end]), end + 1, nil
+			}
+			if c == '\\' || c < 0x20 {
+				break
+			}
+			end++
+		}
+	}
+	return cbor.ReadJSONString(data, pos)
+}
+
+func readJetstreamKind(data []byte, pos int) (string, int, error) {
+	pos = cbor.SkipJSONWS(data, pos)
+	if pos+8 <= len(data) && string(data[pos:pos+8]) == `"commit"` {
+		return JetstreamKindCommit, pos + 8, nil
+	}
+	if pos+9 <= len(data) && string(data[pos:pos+9]) == `"account"` {
+		return JetstreamKindAccount, pos + 9, nil
+	}
+	if pos+10 <= len(data) && string(data[pos:pos+10]) == `"identity"` {
+		return JetstreamKindIdentity, pos + 10, nil
+	}
+	return cbor.ReadJSONString(data, pos)
+}
+
+func readJetstreamOp(data []byte, pos int) (string, int, error) {
+	pos = cbor.SkipJSONWS(data, pos)
+	if pos+8 <= len(data) {
+		switch string(data[pos : pos+8]) {
+		case `"create"`:
+			return JetstreamOpCreate, pos + 8, nil
+		case `"update"`:
+			return JetstreamOpUpdate, pos + 8, nil
+		case `"delete"`:
+			return JetstreamOpDelete, pos + 8, nil
+		}
+	}
+	return cbor.ReadJSONString(data, pos)
+}
+
+func readJetstreamUint64(data []byte, pos int) (uint64, int, error) {
+	pos = cbor.SkipJSONWS(data, pos)
+	start := pos
+	var acc uint64
+	for pos < len(data) {
+		d := data[pos] - '0'
+		if d > 9 {
+			break
+		}
+		if acc > (math.MaxUint64-uint64(d))/10 {
+			return 0, 0, fmt.Errorf("json: uint64 overflow at pos %d", start)
+		}
+		acc = acc*10 + uint64(d)
+		pos++
+	}
+	if pos == start {
+		return 0, 0, fmt.Errorf("json: expected uint64 at pos %d", start)
+	}
+	return acc, pos, nil
 }

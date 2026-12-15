@@ -2,27 +2,93 @@ package atmos
 
 import "strings"
 
+// Character class bitmasks packed into a single 512-byte lookup table (8 cache lines)
+// shared across DID, Handle, NSID, TID, RecordKey, and Language parsers. Every class
+// has its own dedicated single bit so multi-byte bitwise AND works across all classes.
+const (
+	charLower       uint16 = 1 << 0
+	charUpper       uint16 = 1 << 1
+	charDigit       uint16 = 1 << 2
+	charAlpha       uint16 = 1 << 3
+	charAlnum       uint16 = 1 << 4
+	charAlnumHyphen uint16 = 1 << 5
+	charDIDIdent    uint16 = 1 << 6
+	charRecordKey   uint16 = 1 << 7
+	charTID         uint16 = 1 << 8
+	charTIDFirst    uint16 = 1 << 9
+)
+
+var charTable = func() [256]uint16 {
+	var t [256]uint16
+	for c := range 256 {
+		var m uint16
+		if c >= 'a' && c <= 'z' {
+			m |= charLower | charAlpha | charAlnum | charAlnumHyphen | charDIDIdent | charRecordKey | charTID
+			if c <= 'j' {
+				m |= charTIDFirst
+			}
+		}
+		if c >= 'A' && c <= 'Z' {
+			m |= charUpper | charAlpha | charAlnum | charAlnumHyphen | charDIDIdent | charRecordKey
+		}
+		if c >= '0' && c <= '9' {
+			m |= charDigit | charAlnum | charAlnumHyphen | charDIDIdent | charRecordKey
+			if c >= '2' && c <= '7' {
+				m |= charTID | charTIDFirst
+			}
+		}
+		switch c {
+		case '-':
+			m |= charAlnumHyphen | charDIDIdent | charRecordKey
+		case '.', '_', ':':
+			m |= charDIDIdent | charRecordKey
+		case '%':
+			m |= charDIDIdent
+		case '~':
+			m |= charRecordKey
+		}
+		t[c] = m
+	}
+	return t
+}()
+
 // DID represents a Decentralized Identifier (e.g., "did:plc:abcde1234").
 type DID string
 
 // ParseDID validates and returns a DID.
 func ParseDID(raw string) (DID, error) {
-	if len(raw) == 0 {
+	n := len(raw)
+	// Fast path for standard 32-byte did:plc:<24-char-id> identifiers.
+	if n == 32 && raw[:8] == "did:plc:" {
+		_ = raw[31]
+		ok := charTable[raw[8]] & charTable[raw[9]] & charTable[raw[10]] & charTable[raw[11]] &
+			charTable[raw[12]] & charTable[raw[13]] & charTable[raw[14]] & charTable[raw[15]] &
+			charTable[raw[16]] & charTable[raw[17]] & charTable[raw[18]] & charTable[raw[19]] &
+			charTable[raw[20]] & charTable[raw[21]] & charTable[raw[22]] & charTable[raw[23]] &
+			charTable[raw[24]] & charTable[raw[25]] & charTable[raw[26]] & charTable[raw[27]] &
+			charTable[raw[28]] & charTable[raw[29]] & charTable[raw[30]] & charTable[raw[31]]
+		last := raw[31]
+		if ok&charDIDIdent != 0 && last != ':' && last != '%' {
+			return DID(raw), nil
+		}
+	}
+
+	if n == 0 {
 		return "", syntaxErr("DID", raw, "empty")
 	}
-	if len(raw) > 2048 {
+	if n > 2048 {
 		return "", syntaxErr("DID", raw, "too long")
 	}
 
 	// Must start with "did:".
-	if !strings.HasPrefix(raw, "did:") {
+	if n < 4 || raw[:4] != "did:" {
 		return "", syntaxErr("DID", raw, "must start with \"did:\"")
 	}
 
 	// Find the method segment (lowercase alpha only).
 	i := 4
-	for i < len(raw) && raw[i] != ':' {
-		if !isLowerAlpha(raw[i]) {
+	for i < n && raw[i] != ':' {
+		if charTable[raw[i]]&charLower == 0 {
 			return "", syntaxErr("DID", raw, "method must be lowercase alpha")
 		}
 		i++
@@ -30,26 +96,31 @@ func ParseDID(raw string) (DID, error) {
 	if i == 4 {
 		return "", syntaxErr("DID", raw, "empty method")
 	}
-	if i >= len(raw) {
+	if i >= n {
 		return "", syntaxErr("DID", raw, "missing identifier after method")
 	}
 
 	// Skip the colon after method.
 	i++
-	if i >= len(raw) {
+	if i >= n {
 		return "", syntaxErr("DID", raw, "empty identifier")
 	}
 
-	// Validate identifier: [a-zA-Z0-9._:-]* ending with [a-zA-Z0-9._-].
-	for j := i; j < len(raw); j++ {
-		c := raw[j]
-		if !isDIDIdentChar(c) {
+	// Validate identifier: [a-zA-Z0-9._:%-]* ending with [a-zA-Z0-9._-].
+	j := i
+	for ; j+4 <= n; j += 4 {
+		if (charTable[raw[j]]&charTable[raw[j+1]]&charTable[raw[j+2]]&charTable[raw[j+3]])&charDIDIdent == 0 {
+			return "", syntaxErr("DID", raw, "invalid character in identifier")
+		}
+	}
+	for ; j < n; j++ {
+		if charTable[raw[j]]&charDIDIdent == 0 {
 			return "", syntaxErr("DID", raw, "invalid character in identifier")
 		}
 	}
 
 	// Last char cannot be ':' or '%' (a DID must not end mid-percent-encoding).
-	last := raw[len(raw)-1]
+	last := raw[n-1]
 	if last == ':' || last == '%' {
 		return "", syntaxErr("DID", raw, "identifier cannot end with ':' or '%'")
 	}
@@ -116,9 +187,8 @@ func (d DID) ValidatePLC() error {
 	if len(id) != 24 {
 		return syntaxErr("DID", string(d), "did:plc identifier must be exactly 24 characters")
 	}
-	for i := 0; i < len(id); i++ {
-		c := id[i]
-		if !isLowerAlpha(c) && (c < '2' || c > '7') {
+	for i := range 24 {
+		if charTable[id[i]]&charTID == 0 {
 			return syntaxErr("DID", string(d), "did:plc identifier must be lowercase base32 ([a-z2-7])")
 		}
 	}
@@ -142,30 +212,10 @@ func (d *DID) UnmarshalText(b []byte) error {
 	return nil
 }
 
-// isDIDIdentChar reports whether c is valid in a DID method-specific identifier.
-// The atproto DID grammar permits the ASCII set [a-zA-Z0-9._:%-] (percent for
-// percent-encoding, e.g. the host:port colon in did:web:localhost%3A1234). The
-// identifier must not END with '%' or ':', which ParseDID checks separately.
-func isDIDIdentChar(c byte) bool {
-	return isAlphanumeric(c) || c == '.' || c == '_' || c == ':' || c == '-' || c == '%'
-}
-
-func isLowerAlpha(c byte) bool {
-	return c >= 'a' && c <= 'z'
-}
-
-func isAlphanumeric(c byte) bool {
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-}
-
 func isAlpha(c byte) bool {
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-}
-
-func isAlphanumericOrHyphen(c byte) bool {
-	return isAlphanumeric(c) || c == '-'
+	return charTable[c]&charAlpha != 0
 }
 
 func isDigit(c byte) bool {
-	return c >= '0' && c <= '9'
+	return charTable[c]&charDigit != 0
 }

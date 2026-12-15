@@ -1,12 +1,20 @@
 package atmos
 
 import (
-	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // Base32SortAlphabet is the base32 alphabet used for TID encoding.
 const Base32SortAlphabet = "234567abcdefghijklmnopqrstuvwxyz"
+
+var base32SortDecTable = func() [256]uint8 {
+	var t [256]uint8
+	for i := range len(Base32SortAlphabet) {
+		t[Base32SortAlphabet[i]] = uint8(i)
+	}
+	return t
+}()
 
 // TID represents a Timestamp Identifier (13 base32-sort characters).
 type TID string
@@ -16,14 +24,16 @@ func ParseTID(raw string) (TID, error) {
 	if len(raw) != 13 {
 		return "", syntaxErr("TID", raw, "must be exactly 13 characters")
 	}
+	_ = raw[12]
 	// First character restricted to [234567abcdefghij] (high bit cannot be set).
-	if !isTIDFirstChar(raw[0]) {
+	if charTable[raw[0]]&charTIDFirst == 0 {
 		return "", syntaxErr("TID", raw, "invalid first character")
 	}
-	for i := 1; i < 13; i++ {
-		if !isTIDChar(raw[i]) {
-			return "", syntaxErr("TID", raw, "invalid character")
-		}
+	rest := charTable[raw[1]] & charTable[raw[2]] & charTable[raw[3]] & charTable[raw[4]] &
+		charTable[raw[5]] & charTable[raw[6]] & charTable[raw[7]] & charTable[raw[8]] &
+		charTable[raw[9]] & charTable[raw[10]] & charTable[raw[11]] & charTable[raw[12]]
+	if rest&charTID == 0 {
+		return "", syntaxErr("TID", raw, "invalid character")
 	}
 	return TID(raw), nil
 }
@@ -69,10 +79,19 @@ func NewTIDFromTime(ts time.Time, clockID uint) TID {
 func NewTIDFromInteger(v uint64) TID {
 	v &^= 1 << 63 // Clear high bit.
 	var buf [13]byte
-	for i := 12; i >= 0; i-- {
-		buf[i] = Base32SortAlphabet[v&0x1F]
-		v >>= 5
-	}
+	buf[12] = Base32SortAlphabet[v&0x1F]
+	buf[11] = Base32SortAlphabet[(v>>5)&0x1F]
+	buf[10] = Base32SortAlphabet[(v>>10)&0x1F]
+	buf[9] = Base32SortAlphabet[(v>>15)&0x1F]
+	buf[8] = Base32SortAlphabet[(v>>20)&0x1F]
+	buf[7] = Base32SortAlphabet[(v>>25)&0x1F]
+	buf[6] = Base32SortAlphabet[(v>>30)&0x1F]
+	buf[5] = Base32SortAlphabet[(v>>35)&0x1F]
+	buf[4] = Base32SortAlphabet[(v>>40)&0x1F]
+	buf[3] = Base32SortAlphabet[(v>>45)&0x1F]
+	buf[2] = Base32SortAlphabet[(v>>50)&0x1F]
+	buf[1] = Base32SortAlphabet[(v>>55)&0x1F]
+	buf[0] = Base32SortAlphabet[(v>>60)&0x1F]
 	return TID(buf[:])
 }
 
@@ -87,11 +106,20 @@ func (t TID) Integer() uint64 {
 	if len(t) != 13 {
 		return 0
 	}
-	var v uint64
-	for i := range 13 {
-		v = (v << 5) | uint64(base32SortDecode(t[i]))
-	}
-	return v
+	_ = t[12]
+	return uint64(base32SortDecTable[t[0]])<<60 |
+		uint64(base32SortDecTable[t[1]])<<55 |
+		uint64(base32SortDecTable[t[2]])<<50 |
+		uint64(base32SortDecTable[t[3]])<<45 |
+		uint64(base32SortDecTable[t[4]])<<40 |
+		uint64(base32SortDecTable[t[5]])<<35 |
+		uint64(base32SortDecTable[t[6]])<<30 |
+		uint64(base32SortDecTable[t[7]])<<25 |
+		uint64(base32SortDecTable[t[8]])<<20 |
+		uint64(base32SortDecTable[t[9]])<<15 |
+		uint64(base32SortDecTable[t[10]])<<10 |
+		uint64(base32SortDecTable[t[11]])<<5 |
+		uint64(base32SortDecTable[t[12]])
 }
 
 // Time extracts the timestamp as a time.Time.
@@ -141,8 +169,7 @@ func (t *TID) UnmarshalText(b []byte) error {
 // TIDClock generates monotonically increasing TIDs.
 type TIDClock struct {
 	clockID       uint
-	mu            sync.Mutex
-	lastUnixMicro int64
+	lastUnixMicro atomic.Int64
 }
 
 // ClockID returns the clock ID.
@@ -158,10 +185,9 @@ func NewTIDClock(clockID uint) *TIDClock {
 // ClockFromTID reconstructs a TIDClock from an existing TID.
 func ClockFromTID(t TID) *TIDClock {
 	v := t.Integer()
-	return &TIDClock{
-		clockID:       uint(v & 0x3FF),
-		lastUnixMicro: int64(v >> 10),
-	}
+	c := &TIDClock{clockID: uint(v & 0x3FF)}
+	c.lastUnixMicro.Store(int64(v >> 10))
+	return c
 }
 
 // Next generates the next TID, guaranteed greater than the previous (until the
@@ -171,37 +197,21 @@ func ClockFromTID(t TID) *TIDClock {
 // clock (e.g. one built via ClockFromTID from an untrusted repo's rev) from
 // crashing the process.
 func (c *TIDClock) Next() TID {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	now := time.Now().UnixMicro()
-	if now <= c.lastUnixMicro {
-		now = c.lastUnixMicro + 1
+	nowWall := time.Now().UnixMicro()
+	for {
+		last := c.lastUnixMicro.Load()
+		next := nowWall
+		if next <= last {
+			next = last + 1
+		}
+		if next > maxTIDMicros {
+			next = maxTIDMicros
+		}
+		if next < 0 {
+			next = 0
+		}
+		if c.lastUnixMicro.CompareAndSwap(last, next) {
+			return NewTID(next, c.clockID)
+		}
 	}
-	if now > maxTIDMicros {
-		now = maxTIDMicros
-	}
-	if now < 0 {
-		now = 0
-	}
-	c.lastUnixMicro = now
-	return NewTID(now, c.clockID)
-}
-
-// isTIDFirstChar checks if the character is valid as the first TID character.
-// Only [234567abcdefghij] — the lower half of the alphabet (high bit clear).
-func isTIDFirstChar(c byte) bool {
-	return (c >= '2' && c <= '7') || (c >= 'a' && c <= 'j')
-}
-
-// isTIDChar checks if the character is valid in a TID (any base32-sort char).
-func isTIDChar(c byte) bool {
-	return (c >= '2' && c <= '7') || (c >= 'a' && c <= 'z')
-}
-
-func base32SortDecode(c byte) byte {
-	if c >= '2' && c <= '7' {
-		return c - '2'
-	}
-	return c - 'a' + 6
 }

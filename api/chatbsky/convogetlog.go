@@ -5,6 +5,7 @@ package chatbsky
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
 	"github.com/jcalabro/atmos/cbor"
@@ -21,6 +22,15 @@ var (
 
 func (s *ConvoGetLog_Output) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *ConvoGetLog_Output) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *ConvoGetLog_Output) AppendJSON(buf []byte) ([]byte, error) {
@@ -93,12 +103,12 @@ func (s *ConvoGetLog_Output) UnmarshalJSONAt(data []byte, pos int) (int, error) 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -151,6 +161,7 @@ func (s *ConvoGetLog_Output) UnmarshalJSONAt(data []byte, pos int) (int, error) 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -237,19 +248,17 @@ func (s *ConvoGetLog_Output) UnmarshalCBORAt(data []byte, pos int) (int, error) 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -362,6 +371,15 @@ type ConvoGetLog_Output_Logs struct {
 
 func (u ConvoGetLog_Output_Logs) MarshalJSON() ([]byte, error) {
 	return u.AppendJSON(make([]byte, 0, 256))
+}
+
+func (u ConvoGetLog_Output_Logs) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (u ConvoGetLog_Output_Logs) AppendJSON(buf []byte) ([]byte, error) {
@@ -527,18 +545,14 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSON(data []byte) error {
 }
 
 func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "chat.bsky.convo.defs#logBeginConvo":
 		var v ConvoDefs_LogBeginConvo
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -546,7 +560,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logAcceptConvo":
 		var v ConvoDefs_LogAcceptConvo
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -554,7 +568,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logLeaveConvo":
 		var v ConvoDefs_LogLeaveConvo
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -562,7 +576,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logMuteConvo":
 		var v ConvoDefs_LogMuteConvo
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -570,7 +584,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logUnmuteConvo":
 		var v ConvoDefs_LogUnmuteConvo
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -578,7 +592,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logCreateMessage":
 		var v ConvoDefs_LogCreateMessage
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -586,7 +600,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logDeleteMessage":
 		var v ConvoDefs_LogDeleteMessage
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -594,7 +608,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logReadMessage":
 		var v ConvoDefs_LogReadMessage
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -602,7 +616,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logAddReaction":
 		var v ConvoDefs_LogAddReaction
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -610,7 +624,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logRemoveReaction":
 		var v ConvoDefs_LogRemoveReaction
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -618,7 +632,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logReadConvo":
 		var v ConvoDefs_LogReadConvo
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -626,7 +640,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logAddMember":
 		var v ConvoDefs_LogAddMember
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -634,7 +648,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logRemoveMember":
 		var v ConvoDefs_LogRemoveMember
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -642,7 +656,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logMemberJoin":
 		var v ConvoDefs_LogMemberJoin
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -650,7 +664,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logMemberLeave":
 		var v ConvoDefs_LogMemberLeave
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -658,7 +672,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logLockConvo":
 		var v ConvoDefs_LogLockConvo
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -666,7 +680,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logUnlockConvo":
 		var v ConvoDefs_LogUnlockConvo
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -674,7 +688,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logLockConvoPermanently":
 		var v ConvoDefs_LogLockConvoPermanently
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -682,7 +696,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logEditGroup":
 		var v ConvoDefs_LogEditGroup
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -690,7 +704,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logCreateJoinLink":
 		var v ConvoDefs_LogCreateJoinLink
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -698,7 +712,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logEditJoinLink":
 		var v ConvoDefs_LogEditJoinLink
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -706,7 +720,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logEnableJoinLink":
 		var v ConvoDefs_LogEnableJoinLink
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -714,7 +728,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logDisableJoinLink":
 		var v ConvoDefs_LogDisableJoinLink
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -722,7 +736,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logIncomingJoinRequest":
 		var v ConvoDefs_LogIncomingJoinRequest
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -730,7 +744,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logApproveJoinRequest":
 		var v ConvoDefs_LogApproveJoinRequest
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -738,7 +752,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logRejectJoinRequest":
 		var v ConvoDefs_LogRejectJoinRequest
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -746,7 +760,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logOutgoingJoinRequest":
 		var v ConvoDefs_LogOutgoingJoinRequest
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -754,7 +768,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logWithdrawIncomingJoinRequest":
 		var v ConvoDefs_LogWithdrawIncomingJoinRequest
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -762,7 +776,7 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logWithdrawOutgoingJoinRequest":
 		var v ConvoDefs_LogWithdrawOutgoingJoinRequest
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -770,14 +784,18 @@ func (u *ConvoGetLog_Output_Logs) UnmarshalJSONAt(data []byte, pos int) (int, er
 		return endPos, nil
 	case "chat.bsky.convo.defs#logReadJoinRequests":
 		var v ConvoDefs_LogReadJoinRequests
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.ConvoDefs_LogReadJoinRequests = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }

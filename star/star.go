@@ -2,7 +2,6 @@ package star
 
 import (
 	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -41,6 +40,14 @@ const (
 	readChunkCap = 4096
 )
 
+// byteReadSource is satisfied directly by *bytes.Reader, *bytes.Buffer, and
+// *bufio.Reader, avoiding a 4 KiB bufio.Reader allocation when reading from
+// in-memory buffers.
+type byteReadSource interface {
+	io.Reader
+	io.ByteReader
+}
+
 // Pair is a single opaque key/value entry in a STAR archive.
 type Pair struct {
 	Key   []byte
@@ -57,24 +64,31 @@ type ReadOptions struct {
 
 // Reader streams key/value pairs from a STAR archive.
 type Reader struct {
-	br        *bufio.Reader
+	src       byteReadSource
 	opts      ReadOptions
 	metaType  string
 	meta      map[string]any
 	metaBytes []byte
+	slab      []byte
+	slabHint  int
 	done      bool
 	err       error
 }
 
 // Open reads and validates the STAR magic header and DRISL metadata frame from r.
 func Open(r io.Reader, opts ReadOptions) (*Reader, error) {
-	br, ok := r.(*bufio.Reader)
+	remHint := 0
+	if sr, ok := r.(interface{ Len() int }); ok {
+		remHint = sr.Len()
+	}
+
+	src, ok := r.(byteReadSource)
 	if !ok {
-		br = bufio.NewReader(r)
+		src = bufio.NewReader(r)
 	}
 
 	var magic [4]byte
-	if _, err := io.ReadFull(br, magic[:]); err != nil {
+	if _, err := io.ReadFull(src, magic[:]); err != nil {
 		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 			return nil, fmt.Errorf("%w: %w", ErrInvalidMagic, err)
 		}
@@ -84,22 +98,23 @@ func Open(r io.Reader, opts ReadOptions) (*Reader, error) {
 		return nil, ErrInvalidMagic
 	}
 
-	metaBytes, err := readFrame(br, opts.MaxMetaLength)
-	if err != nil {
-		return nil, err
-	}
-	meta, metaType, err := decodeMeta(metaBytes)
-	if err != nil {
-		return nil, err
+	sr := &Reader{
+		src:      src,
+		opts:     opts,
+		slabHint: remHint,
 	}
 
-	return &Reader{
-		br:        br,
-		opts:      opts,
-		metaType:  metaType,
-		meta:      meta,
-		metaBytes: metaBytes,
-	}, nil
+	metaBytes, err := sr.readFrame(opts.MaxMetaLength)
+	if err != nil {
+		return nil, err
+	}
+	metaType, err := validateMetaType(metaBytes, false)
+	if err != nil {
+		return nil, err
+	}
+	sr.metaBytes = metaBytes
+	sr.metaType = metaType
+	return sr, nil
 }
 
 // Type returns the validated "$type" string from the archive metadata.
@@ -109,6 +124,13 @@ func (r *Reader) Type() string {
 
 // Meta returns the decoded canonical DRISL metadata map.
 func (r *Reader) Meta() map[string]any {
+	if r.meta == nil && len(r.metaBytes) > 0 {
+		if val, err := cbor.Unmarshal(r.metaBytes); err == nil {
+			if m, ok := val.(map[string]any); ok {
+				r.meta = m
+			}
+		}
+	}
 	return r.meta
 }
 
@@ -129,7 +151,7 @@ func (r *Reader) Next() (Pair, bool, error) {
 		return Pair{}, false, nil
 	}
 
-	control, err := r.br.ReadByte()
+	control, err := r.src.ReadByte()
 	if err != nil {
 		if errors.Is(err, io.EOF) {
 			r.err = ErrUnexpectedEOF
@@ -142,7 +164,7 @@ func (r *Reader) Next() (Pair, bool, error) {
 	switch control {
 	case controlEnd:
 		r.done = true
-		_, trailErr := r.br.ReadByte()
+		_, trailErr := r.src.ReadByte()
 		if trailErr == nil {
 			r.err = ErrTrailingBytes
 			return Pair{}, false, r.err
@@ -153,12 +175,12 @@ func (r *Reader) Next() (Pair, bool, error) {
 		}
 		return Pair{}, false, nil
 	case controlPair:
-		key, err := readFrame(r.br, r.opts.MaxKeyLength)
+		key, err := r.readFrame(r.opts.MaxKeyLength)
 		if err != nil {
 			r.err = err
 			return Pair{}, false, err
 		}
-		val, err := readFrame(r.br, r.opts.MaxValueLength)
+		val, err := r.readFrame(r.opts.MaxValueLength)
 		if err != nil {
 			r.err = err
 			return Pair{}, false, err
@@ -200,7 +222,7 @@ type Writer struct {
 // NewWriter validates metaBytes as a canonical DRISL map containing a string
 // "$type" and writes the STAR magic header and metadata frame to w.
 func NewWriter(w io.Writer, metaBytes []byte) (*Writer, error) {
-	if _, _, err := decodeMeta(metaBytes); err != nil {
+	if _, err := validateMetaType(metaBytes, true); err != nil {
 		return nil, err
 	}
 	bw, ok := w.(*bufio.Writer)
@@ -262,36 +284,79 @@ func (w *Writer) writeFrame(data []byte) error {
 	return err
 }
 
-func decodeMeta(metaBytes []byte) (map[string]any, string, error) {
+// validateMetaType verifies that metaBytes is a single canonically encoded
+// DRISL/DAG-CBOR map with a string "$type" entry and zero trailing bytes,
+// performing zero heap allocations when copyType is false.
+func validateMetaType(metaBytes []byte, copyType bool) (string, error) {
 	if len(metaBytes) == 0 {
-		return nil, "", fmt.Errorf("%w: empty metadata", ErrInvalidMeta)
+		return "", fmt.Errorf("%w: empty metadata", ErrInvalidMeta)
 	}
-	val, err := cbor.Unmarshal(metaBytes)
+	if metaBytes[0]>>5 != 5 {
+		return "", fmt.Errorf("%w: metadata must be a CBOR map", ErrInvalidMeta)
+	}
+	count, pos, err := cbor.ReadMapHeader(metaBytes, 0)
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: %w", ErrInvalidMeta, err)
+		return "", fmt.Errorf("%w: %w", ErrInvalidMeta, err)
 	}
-	m, ok := val.(map[string]any)
-	if !ok {
-		return nil, "", fmt.Errorf("%w: metadata must be a CBOR map", ErrInvalidMeta)
+	var prevStart, prevEnd int
+	var typ string
+	hasType := false
+	for i := range count {
+		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(metaBytes, pos)
+		if err != nil {
+			return "", fmt.Errorf("%w: %w", ErrInvalidMeta, err)
+		}
+		if i > 0 {
+			if err := cbor.CheckMapKeyOrder(metaBytes, prevStart, prevEnd, keyStart, keyEnd); err != nil {
+				return "", fmt.Errorf("%w: %w", ErrInvalidMeta, err)
+			}
+		}
+		prevStart, prevEnd = keyStart, keyEnd
+		pos = newPos
+		if string(metaBytes[keyStart:keyEnd]) == "$type" {
+			t, nextPos, err := cbor.ReadText(metaBytes, pos)
+			if err != nil {
+				return "", fmt.Errorf("%w: $type must be a string", ErrInvalidMeta)
+			}
+			if !copyType {
+				typ = t
+			}
+			hasType = true
+			pos = nextPos
+			continue
+		}
+		pos, err = cbor.SkipValue(metaBytes, pos)
+		if err != nil {
+			return "", fmt.Errorf("%w: %w", ErrInvalidMeta, err)
+		}
 	}
-	rawType, exists := m["$type"]
-	if !exists {
-		return nil, "", fmt.Errorf("%w: missing $type", ErrInvalidMeta)
+	if pos != len(metaBytes) {
+		return "", fmt.Errorf("%w: trailing bytes after metadata", ErrInvalidMeta)
 	}
-	typ, ok := rawType.(string)
-	if !ok {
-		return nil, "", fmt.Errorf("%w: $type must be a string", ErrInvalidMeta)
+	if !hasType {
+		return "", fmt.Errorf("%w: missing $type", ErrInvalidMeta)
 	}
-	// Verify canonical DRISL re-encoding matches wire bytes.
-	reencoded, err := cbor.Marshal(m)
-	if err != nil || !bytes.Equal(reencoded, metaBytes) {
-		return nil, "", fmt.Errorf("%w: metadata is not canonical DRISL", ErrInvalidMeta)
-	}
-	return m, typ, nil
+	return typ, nil
 }
 
-func readFrame(br *bufio.Reader, maxLen int) ([]byte, error) {
-	n, _, err := cbor.ReadUvarintMinimalReader(br)
+func (r *Reader) allocSmallFrame(size int) []byte {
+	if len(r.slab) < size {
+		chunk := 8192
+		if r.slabHint > 0 {
+			chunk = min(max(r.slabHint, size), 65536)
+			r.slabHint = max(r.slabHint-chunk, 0)
+		} else if chunk < size {
+			chunk = size
+		}
+		r.slab = make([]byte, chunk)
+	}
+	buf := r.slab[:size:size]
+	r.slab = r.slab[size:]
+	return buf
+}
+
+func (r *Reader) readFrame(maxLen int) ([]byte, error) {
+	n, _, err := cbor.ReadUvarintMinimalReader(r.src)
 	if err != nil {
 		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 			return nil, fmt.Errorf("%w: %w", ErrUnexpectedEOF, err)
@@ -309,8 +374,8 @@ func readFrame(br *bufio.Reader, maxLen int) ([]byte, error) {
 		return []byte{}, nil
 	}
 	if size <= readChunkCap {
-		buf := make([]byte, size)
-		if _, err := io.ReadFull(br, buf); err != nil {
+		buf := r.allocSmallFrame(size)
+		if _, err := io.ReadFull(r.src, buf); err != nil {
 			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 				return nil, fmt.Errorf("%w: %w", ErrUnexpectedEOF, err)
 			}
@@ -332,7 +397,7 @@ func readFrame(br *bufio.Reader, maxLen int) ([]byte, error) {
 		}
 		start := len(buf)
 		buf = buf[:start+want]
-		got, err := io.ReadFull(br, buf[start:])
+		got, err := io.ReadFull(r.src, buf[start:])
 		buf = buf[:start+got]
 		remaining -= got
 		if err != nil {

@@ -106,6 +106,33 @@ func TestLtHash_GoldenVectorsAndAlgebra(t *testing.T) {
 		h.ApplyOp(RepoOp{Collection: "org.example.post", RKey: "1", Prev: "cid2"})
 		require.Equal(t, EmptyRepoDigest, h.Digest())
 	})
+
+	t.Run("matches naive blake3 XOF across all chunk boundaries", func(t *testing.T) {
+		t.Parallel()
+		sizes := []int{0, 1, 3, 63, 64, 65, 92, 128, 511, 512, 513, 1023, 1024, 1025, 2048, 16384, 16385}
+		h := NewLtHash()
+		var want [LtHashStateSize]byte
+		for idx, sz := range sizes {
+			buf := make([]byte, sz)
+			for i := range buf {
+				buf[i] = byte(i*13 + idx*7 + 3)
+			}
+			h.AddBytes(buf)
+			naiveLtHashMix(&want, buf, true)
+			require.Equal(t, want, h.State(), "add mismatch at size %d", sz)
+		}
+		for idx := len(sizes) - 1; idx >= 0; idx-- {
+			sz := sizes[idx]
+			buf := make([]byte, sz)
+			for i := range buf {
+				buf[i] = byte(i*13 + idx*7 + 3)
+			}
+			h.RemoveBytes(buf)
+			naiveLtHashMix(&want, buf, false)
+			require.Equal(t, want, h.State(), "remove mismatch at size %d", sz)
+		}
+		require.Equal(t, EmptyRepoDigest, h.Digest())
+	})
 }
 
 func naiveLtHashMix(state *[LtHashStateSize]byte, input []byte, add bool) {

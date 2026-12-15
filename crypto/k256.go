@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"errors"
 
-	secp256k1 "gitlab.com/yawning/secp256k1-voi"
 	secp256k1secec "gitlab.com/yawning/secp256k1-voi/secec"
 )
 
@@ -62,7 +61,10 @@ func (k *K256PrivateKey) Bytes() []byte {
 
 // PublicKey returns the corresponding K-256 public key.
 func (k *K256PrivateKey) PublicKey() PublicKey {
-	return &K256PublicKey{key: k.key.PublicKey()}
+	pub := k.key.PublicKey()
+	pk := &K256PublicKey{key: pub}
+	copy(pk.compressed[:], pub.CompressedBytes())
+	return pk
 }
 
 // HashAndSign computes SHA-256 of content and signs with low-S normalization.
@@ -73,7 +75,8 @@ func (k *K256PrivateKey) HashAndSign(content []byte) ([]byte, error) {
 
 // K256PublicKey is a secp256k1 (K-256) public key.
 type K256PublicKey struct {
-	key *secp256k1secec.PublicKey
+	key        *secp256k1secec.PublicKey
+	compressed [33]byte
 }
 
 // ParsePublicBytesK256 parses a compressed SEC1 K-256 public key (33 bytes).
@@ -81,20 +84,20 @@ func ParsePublicBytesK256(raw []byte) (*K256PublicKey, error) {
 	if len(raw) != 33 {
 		return nil, errors.New("crypto: K-256 compressed public key must be 33 bytes")
 	}
-	p, err := secp256k1.NewIdentityPoint().SetCompressedBytes(raw)
+	pub, err := secp256k1secec.NewPublicKey(raw)
 	if err != nil {
 		return nil, err
 	}
-	pub, err := secp256k1secec.NewPublicKeyFromPoint(p)
-	if err != nil {
-		return nil, err
-	}
-	return &K256PublicKey{key: pub}, nil
+	pk := &K256PublicKey{key: pub}
+	copy(pk.compressed[:], raw)
+	return pk, nil
 }
 
 // Bytes returns the compressed SEC1 public key (33 bytes).
 func (k *K256PublicKey) Bytes() []byte {
-	return k.key.Point().CompressedBytes()
+	out := make([]byte, 33)
+	copy(out, k.compressed[:])
+	return out
 }
 
 // HashAndVerify computes SHA-256 and verifies the signature, rejecting high-S.
@@ -117,12 +120,12 @@ func (k *K256PublicKey) HashAndVerifyLenient(content, sig []byte) error {
 
 // DIDKey returns the did:key string for this K-256 public key.
 func (k *K256PublicKey) DIDKey() string {
-	return "did:key:" + k.Multibase()
+	return encodeDIDKey33(multicodecK256PubArr, &k.compressed)
 }
 
 // Multibase returns the z-prefixed base58btc multicodec encoding.
 func (k *K256PublicKey) Multibase() string {
-	return encodeMultibase(multicodecK256Pub, k.Bytes())
+	return encodeMultibase33(multicodecK256PubArr, &k.compressed)
 }
 
 // Equal reports whether two K-256 public keys are identical.
@@ -131,5 +134,5 @@ func (k *K256PublicKey) Equal(other PublicKey) bool {
 	if !ok {
 		return false
 	}
-	return k.key.Equal(o.key)
+	return k.compressed == o.compressed
 }

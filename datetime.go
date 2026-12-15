@@ -1,7 +1,6 @@
 package atmos
 
 import (
-	"regexp"
 	"strings"
 	"time"
 )
@@ -15,38 +14,24 @@ const AtprotoDatetimeLayout = "2006-01-02T15:04:05.000Z"
 // Datetime represents an AT Protocol datetime (RFC 3339 subset).
 type Datetime string
 
+var daysPerMonth = [13]uint8{0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
+
+func isLeapYear(year int) bool {
+	return year%4 == 0 && (year%100 != 0 || year%400 == 0)
+}
+
+func daysInMonth(year, month int) int {
+	if month == 2 && isLeapYear(year) {
+		return 29
+	}
+	return int(daysPerMonth[month])
+}
+
 // ParseDatetime validates and returns a Datetime (strict).
 func ParseDatetime(raw string) (Datetime, error) {
-	if len(raw) == 0 {
-		return "", syntaxErr("Datetime", raw, "empty")
-	}
-	if len(raw) > 64 {
-		return "", syntaxErr("Datetime", raw, "too long")
-	}
-
-	if err := validateDatetimeSyntax(raw); err != nil {
+	if err := validateDatetime(raw, false); err != nil {
 		return "", err
 	}
-
-	// Also validate semantically via Go's parser.
-	t, err := time.Parse(time.RFC3339Nano, raw)
-	if err != nil {
-		return "", syntaxErr("Datetime", raw, "invalid datetime: "+err.Error())
-	}
-
-	// Reject dates before year 0000.
-	if t.Before(time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC)) {
-		return "", syntaxErr("Datetime", raw, "date before year 0000")
-	}
-
-	// Reject datetimes that normalize (in UTC) to a year beyond 9999. The
-	// reference rejects these because they cannot be re-serialized with a
-	// 4-digit year. A non-UTC offset can push an in-range local year past the
-	// boundary, so this check runs after parsing.
-	if t.UTC().Year() > 9999 {
-		return "", syntaxErr("Datetime", raw, "year after 9999")
-	}
-
 	return Datetime(raw), nil
 }
 
@@ -104,16 +89,6 @@ func (d *Datetime) UnmarshalText(b []byte) error {
 	return nil
 }
 
-// lexiconDatetimeRegex mirrors the canonical @atproto/syntax DATETIME_REGEX used
-// by the TS LEXICON validator's "datetime" format (via isDatetimeStringLenient).
-// It bounds month/day/time fields structurally but — like the reference — does
-// NOT reject calendar rollovers (e.g. Feb 31), because a TS-based PDS accepts
-// and serves such records (new Date() rolls them over). Using the strict
-// ParseDatetime here would reject real network data the reference accepts.
-var lexiconDatetimeRegex = regexp.MustCompile(
-	`^[0-9]{4}-(0[1-9]|1[012])-([0-2][0-9]|3[01])T([0-1][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\.[0-9]+)?(Z|[+-]([0-1][0-9]|2[0-3]):[0-5][0-9])$`,
-)
-
 // ValidateDatetimeLexicon reports whether s is acceptable as a lexicon
 // "datetime" format value, matching the canonical TS lexicon validator
 // (isDatetimeStringLenient). It is intentionally more lenient than
@@ -122,131 +97,123 @@ var lexiconDatetimeRegex = regexp.MustCompile(
 // It still rejects "-00:00", over-length input, and (after parsing) datetimes
 // whose UTC-normalized year falls outside 0000–9999.
 func ValidateDatetimeLexicon(s string) error {
-	if len(s) == 0 {
-		return syntaxErr("Datetime", s, "empty")
-	}
-	if len(s) > 64 {
-		return syntaxErr("Datetime", s, "too long")
-	}
-	if strings.HasSuffix(s, "-00:00") {
-		return syntaxErr("Datetime", s, "-00:00 not allowed, use +00:00 or Z")
-	}
-	if !lexiconDatetimeRegex.MatchString(s) {
-		return syntaxErr("Datetime", s, "not a valid datetime format")
-	}
-	// Bound the normalized year to 0000–9999, matching the reference's
-	// parseDate (which rejects a NaN/negative/>9999 year). Go's time.Parse
-	// rolls over an out-of-range day just like JS new Date(), so a value that
-	// passed the regex parses here unless the year is out of range.
-	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
-		if y := t.UTC().Year(); y < 0 || y > 9999 {
-			return syntaxErr("Datetime", s, "year out of range 0000–9999")
-		}
-	}
-	return nil
+	return validateDatetime(s, true)
 }
 
-// validateDatetimeSyntax checks the structural format without semantic validation.
-// Format: YYYY-MM-DDThh:mm:ss[.fractional](Z|[+-]hh:mm)
-func validateDatetimeSyntax(raw string) error {
+// validateDatetime validates RFC 3339 ATProto datetime syntax and semantics in a
+// single zero-allocation pass without regexp or time.Parse.
+func validateDatetime(raw string, lenient bool) error {
 	n := len(raw)
+	if n == 0 {
+		return syntaxErr("Datetime", raw, "empty")
+	}
+	if n > 64 {
+		return syntaxErr("Datetime", raw, "too long")
+	}
 	if n < 20 { // Minimum: "0000-01-01T00:00:00Z"
 		return syntaxErr("Datetime", raw, "too short")
 	}
 
-	// YYYY-MM-DD
-	for _, i := range []int{0, 1, 2, 3} {
-		if !isDigit(raw[i]) {
-			return syntaxErr("Datetime", raw, "invalid year")
-		}
+	_ = raw[19]
+	y0, y1, y2, y3 := raw[0]-'0', raw[1]-'0', raw[2]-'0', raw[3]-'0'
+	if y0 > 9 || y1 > 9 || y2 > 9 || y3 > 9 {
+		return syntaxErr("Datetime", raw, "invalid year")
 	}
 	if raw[4] != '-' {
 		return syntaxErr("Datetime", raw, "expected '-' after year")
 	}
-	if !isDigit(raw[5]) || !isDigit(raw[6]) {
+	m0, m1 := raw[5]-'0', raw[6]-'0'
+	if m0 > 9 || m1 > 9 {
 		return syntaxErr("Datetime", raw, "invalid month")
 	}
 	if raw[7] != '-' {
 		return syntaxErr("Datetime", raw, "expected '-' after month")
 	}
-	if !isDigit(raw[8]) || !isDigit(raw[9]) {
+	d0, d1 := raw[8]-'0', raw[9]-'0'
+	if d0 > 9 || d1 > 9 {
 		return syntaxErr("Datetime", raw, "invalid day")
 	}
-
-	// T
 	if raw[10] != 'T' {
 		return syntaxErr("Datetime", raw, "expected 'T' separator")
 	}
-
-	// hh:mm:ss
-	if !isDigit(raw[11]) || !isDigit(raw[12]) {
+	h0, h1 := raw[11]-'0', raw[12]-'0'
+	if h0 > 9 || h1 > 9 {
 		return syntaxErr("Datetime", raw, "invalid hour")
 	}
 	if raw[13] != ':' {
 		return syntaxErr("Datetime", raw, "expected ':' after hour")
 	}
-	if !isDigit(raw[14]) || !isDigit(raw[15]) {
+	min0, min1 := raw[14]-'0', raw[15]-'0'
+	if min0 > 9 || min1 > 9 {
 		return syntaxErr("Datetime", raw, "invalid minute")
 	}
 	if raw[16] != ':' {
 		return syntaxErr("Datetime", raw, "expected ':' after minute")
 	}
-	if !isDigit(raw[17]) || !isDigit(raw[18]) {
+	s0, s1 := raw[17]-'0', raw[18]-'0'
+	if s0 > 9 || s1 > 9 {
 		return syntaxErr("Datetime", raw, "invalid second")
 	}
 
-	i := 19
+	year := int(y0)*1000 + int(y1)*100 + int(y2)*10 + int(y3)
+	month := int(m0)*10 + int(m1)
+	day := int(d0)*10 + int(d1)
+	hour := int(h0)*10 + int(h1)
+	minute := int(min0)*10 + int(min1)
+	second := int(s0)*10 + int(s1)
 
-	// Optional fractional seconds.
-	if i < n && raw[i] == '.' {
+	i := 19
+	if raw[i] == '.' {
 		i++
 		fracStart := i
-		for i < n && isDigit(raw[i]) {
+		for i < n && raw[i]-'0' <= 9 {
 			i++
 		}
-		// The spec allows arbitrary fractional-second precision; the only bound
-		// is the overall 64-character length check in ParseDatetime. A dot with
-		// no following digits is still invalid.
 		if i == fracStart {
 			return syntaxErr("Datetime", raw, "invalid fractional seconds")
 		}
 	}
 
-	// Timezone: Z or [+-]hh:mm
 	if i >= n {
 		return syntaxErr("Datetime", raw, "missing timezone")
 	}
+
+	tzOffsetMin := 0
 	switch raw[i] {
 	case 'Z':
 		i++
 	case '+', '-':
-		// Reject -00:00.
-		if raw[i:] == "-00:00" {
-			return syntaxErr("Datetime", raw, "-00:00 not allowed, use +00:00 or Z")
+		sign := 1
+		if raw[i] == '-' {
+			if raw[i:] == "-00:00" {
+				return syntaxErr("Datetime", raw, "-00:00 not allowed, use +00:00 or Z")
+			}
+			sign = -1
 		}
 		i++
 		if i+5 > n {
 			return syntaxErr("Datetime", raw, "incomplete timezone offset")
 		}
-		if !isDigit(raw[i]) || !isDigit(raw[i+1]) {
+		th0, th1 := raw[i]-'0', raw[i+1]-'0'
+		if th0 > 9 || th1 > 9 {
 			return syntaxErr("Datetime", raw, "invalid timezone hour")
 		}
-		// Offset hour must be 00–23 (Go's time.Parse accepts 24+).
-		offHour := int(raw[i]-'0')*10 + int(raw[i+1]-'0')
+		offHour := int(th0)*10 + int(th1)
 		if offHour > 23 {
 			return syntaxErr("Datetime", raw, "timezone hour out of range")
 		}
 		if raw[i+2] != ':' {
 			return syntaxErr("Datetime", raw, "expected ':' in timezone offset")
 		}
-		if !isDigit(raw[i+3]) || !isDigit(raw[i+4]) {
+		tm0, tm1 := raw[i+3]-'0', raw[i+4]-'0'
+		if tm0 > 9 || tm1 > 9 {
 			return syntaxErr("Datetime", raw, "invalid timezone minute")
 		}
-		// Offset minute must be 00–59.
-		offMin := int(raw[i+3]-'0')*10 + int(raw[i+4]-'0')
+		offMin := int(tm0)*10 + int(tm1)
 		if offMin > 59 {
 			return syntaxErr("Datetime", raw, "timezone minute out of range")
 		}
+		tzOffsetMin = sign * (offHour*60 + offMin)
 		i += 5
 	default:
 		return syntaxErr("Datetime", raw, "invalid timezone")
@@ -254,6 +221,37 @@ func validateDatetimeSyntax(raw string) error {
 
 	if i != n {
 		return syntaxErr("Datetime", raw, "trailing characters")
+	}
+
+	if lenient {
+		if month < 1 || month > 12 || day > 31 || hour > 23 || minute > 59 || second > 60 {
+			return syntaxErr("Datetime", raw, "not a valid datetime format")
+		}
+		// Bound UTC-normalized year to 0000–9999 when calendar date is valid.
+		if day >= 1 && day <= daysInMonth(year, month) && second <= 59 {
+			utcMin := hour*60 + minute - tzOffsetMin
+			if (year == 0 && month == 1 && day == 1 && utcMin < 0) ||
+				(year == 9999 && month == 12 && day == 31 && utcMin >= 24*60) {
+				return syntaxErr("Datetime", raw, "year out of range 0000–9999")
+			}
+		}
+		return nil
+	}
+
+	// Strict semantic validation matching time.Parse(time.RFC3339Nano, raw).
+	if month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59 {
+		return syntaxErr("Datetime", raw, "invalid datetime")
+	}
+	if day < 1 || day > daysInMonth(year, month) {
+		return syntaxErr("Datetime", raw, "invalid datetime")
+	}
+
+	utcMin := hour*60 + minute - tzOffsetMin
+	if year == 0 && month == 1 && day == 1 && utcMin < 0 {
+		return syntaxErr("Datetime", raw, "date before year 0000")
+	}
+	if year == 9999 && month == 12 && day == 31 && utcMin >= 24*60 {
+		return syntaxErr("Datetime", raw, "year after 9999")
 	}
 
 	return nil

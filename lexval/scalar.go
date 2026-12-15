@@ -7,7 +7,7 @@ import (
 	"github.com/jcalabro/atmos/lexicon"
 )
 
-func validateBoolean(p *path, f *lexicon.Field, val any, errs *[]*ValidationError) {
+func validateBoolean(p path, f *lexicon.Field, val any, errs *[]*ValidationError) {
 	b, ok := val.(bool)
 	if !ok {
 		addErr(errs, p, fmt.Sprintf("expected boolean, got %T", val))
@@ -20,7 +20,7 @@ func validateBoolean(p *path, f *lexicon.Field, val any, errs *[]*ValidationErro
 	}
 }
 
-func validateBytes(p *path, f *lexicon.Field, val any, errs *[]*ValidationError) {
+func validateBytes(p path, f *lexicon.Field, val any, errs *[]*ValidationError) {
 	b, ok := val.([]byte)
 	if !ok {
 		addErr(errs, p, fmt.Sprintf("expected bytes, got %T", val))
@@ -36,7 +36,7 @@ func validateBytes(p *path, f *lexicon.Field, val any, errs *[]*ValidationError)
 	}
 }
 
-func validateCIDLink(p *path, val any, errs *[]*ValidationError) {
+func validateCIDLink(p path, val any, errs *[]*ValidationError) {
 	switch v := val.(type) {
 	case cbor.CID:
 		if !v.Defined() {

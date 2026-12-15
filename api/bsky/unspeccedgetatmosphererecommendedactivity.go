@@ -5,6 +5,7 @@ package bsky
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	lextypes "github.com/jcalabro/atmos/api/lextypes"
 	"github.com/jcalabro/atmos/cbor"
@@ -33,6 +34,15 @@ func (u UnspeccedGetAtmosphereRecommendedActivity_Item_View) MarshalJSON() ([]by
 	return u.AppendJSON(make([]byte, 0, 256))
 }
 
+func (u UnspeccedGetAtmosphereRecommendedActivity_Item_View) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := u.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
+}
+
 func (u UnspeccedGetAtmosphereRecommendedActivity_Item_View) AppendJSON(buf []byte) ([]byte, error) {
 	if u.EmbedExternal_ViewArticle.HasVal() {
 		v := *u.EmbedExternal_ViewArticle.Val()
@@ -56,18 +66,14 @@ func (u *UnspeccedGetAtmosphereRecommendedActivity_Item_View) UnmarshalJSON(data
 }
 
 func (u *UnspeccedGetAtmosphereRecommendedActivity_Item_View) UnmarshalJSONAt(data []byte, pos int) (int, error) {
-	endPos, err := cbor.SkipJSONValue(data, pos)
+	typBytes, err := cbor.PeekJSONTypeBytesAt(data, pos)
 	if err != nil {
 		return 0, err
 	}
-	typ, err := cbor.PeekJSONType(data[pos:endPos])
-	if err != nil {
-		return 0, err
-	}
-	switch typ {
+	switch string(typBytes) {
 	case "app.bsky.embed.external#viewArticle":
 		var v EmbedExternal_ViewArticle
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
@@ -75,14 +81,18 @@ func (u *UnspeccedGetAtmosphereRecommendedActivity_Item_View) UnmarshalJSONAt(da
 		return endPos, nil
 	case "app.bsky.embed.external#viewGallery":
 		var v EmbedExternal_ViewGallery
-		endPos, err = v.UnmarshalJSONAt(data, pos)
+		endPos, err := v.UnmarshalJSONAt(data, pos)
 		if err != nil {
 			return 0, err
 		}
 		u.EmbedExternal_ViewGallery = gt.SomeRef(v)
 		return endPos, nil
 	default:
-		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: typ, Raw: json.RawMessage(data[pos:endPos])})
+		endPos, err := cbor.SkipJSONValue(data, pos)
+		if err != nil {
+			return 0, err
+		}
+		u.Unknown = gt.SomeRef(lextypes.UnknownUnionVariant{Type: string(typBytes), Raw: json.RawMessage(data[pos:endPos])})
 		return endPos, nil
 	}
 }
@@ -229,19 +239,17 @@ func (s *UnspeccedGetAtmosphereRecommendedActivity_Item) UnmarshalCBORAt(data []
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 4:
@@ -312,7 +320,16 @@ var (
 )
 
 func (s *UnspeccedGetAtmosphereRecommendedActivity_Item) MarshalJSON() ([]byte, error) {
-	return s.AppendJSON(make([]byte, 0, 256))
+	return s.AppendJSON(make([]byte, 0, 512))
+}
+
+func (s *UnspeccedGetAtmosphereRecommendedActivity_Item) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [512]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereRecommendedActivity_Item) AppendJSON(buf []byte) ([]byte, error) {
@@ -380,12 +397,12 @@ func (s *UnspeccedGetAtmosphereRecommendedActivity_Item) UnmarshalJSONAt(data []
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -416,6 +433,7 @@ func (s *UnspeccedGetAtmosphereRecommendedActivity_Item) UnmarshalJSONAt(data []
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -431,6 +449,15 @@ var (
 
 func (s *UnspeccedGetAtmosphereRecommendedActivity_Output) MarshalJSON() ([]byte, error) {
 	return s.AppendJSON(make([]byte, 0, 256))
+}
+
+func (s *UnspeccedGetAtmosphereRecommendedActivity_Output) MarshalJSONTo(enc *jsontext.Encoder) error {
+	var scratch [256]byte
+	buf, err := s.AppendJSON(scratch[:0])
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(buf)
 }
 
 func (s *UnspeccedGetAtmosphereRecommendedActivity_Output) AppendJSON(buf []byte) ([]byte, error) {
@@ -501,12 +528,12 @@ func (s *UnspeccedGetAtmosphereRecommendedActivity_Output) UnmarshalJSONAt(data 
 		if done {
 			return pos, nil
 		}
-		var key string
-		key, pos, err = cbor.ReadJSONKey(data, pos)
+		var keyBytes []byte
+		keyBytes, pos, err = cbor.ReadJSONKeyBytes(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		switch key {
+		switch string(keyBytes) {
 		case "$type":
 			s.LexiconTypeID, pos, err = cbor.ReadJSONString(data, pos)
 			if err != nil {
@@ -550,6 +577,7 @@ func (s *UnspeccedGetAtmosphereRecommendedActivity_Output) UnmarshalJSONAt(data 
 			if err != nil {
 				return 0, err
 			}
+			key := string(keyBytes)
 			s.extra = append(s.extra, extraField{Key: key, Value: append([]byte(nil), data[valueStart:pos]...), Encoding: extraEncodingJSON})
 		}
 		pos = cbor.SkipJSONComma(data, pos)
@@ -629,19 +657,17 @@ func (s *UnspeccedGetAtmosphereRecommendedActivity_Output) UnmarshalCBORAt(data 
 		return 0, err
 	}
 	var prevKeyStart, prevKeyEnd int
-	keyOrderValid := false
 	for i := uint64(0); i < count; i++ {
 		keyStart, keyEnd, newPos, err := cbor.ReadTextKey(data, pos)
 		if err != nil {
 			return 0, err
 		}
-		if keyOrderValid {
+		if i > 0 {
 			if err := cbor.CheckMapKeyOrder(data, prevKeyStart, prevKeyEnd, keyStart, keyEnd); err != nil {
 				return 0, err
 			}
 		}
 		prevKeyStart, prevKeyEnd = keyStart, keyEnd
-		keyOrderValid = true
 		pos = newPos
 		switch keyEnd - keyStart {
 		case 5:

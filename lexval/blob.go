@@ -8,7 +8,7 @@ import (
 	"github.com/jcalabro/atmos/lexicon"
 )
 
-func validateBlob(p *path, f *lexicon.Field, val any, errs *[]*ValidationError) {
+func validateBlob(p path, f *lexicon.Field, val any, errs *[]*ValidationError) {
 	m, ok := val.(map[string]any)
 	if !ok {
 		addErr(errs, p, fmt.Sprintf("expected blob object, got %T", val))

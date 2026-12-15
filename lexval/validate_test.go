@@ -10,6 +10,7 @@ import (
 
 	"github.com/jcalabro/atmos/cbor"
 	"github.com/jcalabro/atmos/lexicon"
+	"github.com/rivo/uniseg"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1355,4 +1356,36 @@ func TestValidate_UnknownFieldType(t *testing.T) {
 	err := ValidateValue(nil, "", f, "anything")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown field type")
+}
+
+func TestGraphemeClusterCount_Equivalence(t *testing.T) {
+	t.Parallel()
+
+	// Exhaustively verify all 128x128 two-byte ASCII combinations against uniseg.
+	var pair [2]byte
+	for a := range 128 {
+		pair[0] = byte(a)
+		for b := range 128 {
+			pair[1] = byte(b)
+			s := string(pair[:])
+			require.Equal(t, uniseg.GraphemeClusterCount(s), graphemeClusterCount(s), "pair (%02x, %02x)", a, b)
+		}
+	}
+
+	// Test CRLF across 8-byte SWAR boundaries and mixed ASCII + UTF-8 combining sequences.
+	samples := []string{
+		"",
+		"\r", "\n", "\r\n", "\n\r", "\r\r\n", "\r\n\r\n",
+		"1234567\r\n89012345",
+		"12345678\r\n9012345",
+		"1234567\r89012345\n",
+		strings.Repeat("a", 63) + "\r\n" + strings.Repeat("b", 63),
+		"helloaaa" + "\u0301",
+		"helloaaae\u0301!",
+		"👨‍👩‍👧‍👦 family",
+		"pure ascii post with\r\nwindows newlines\nand\ttabs!",
+	}
+	for _, s := range samples {
+		require.Equal(t, uniseg.GraphemeClusterCount(s), graphemeClusterCount(s), "sample %q", s)
+	}
 }

@@ -31,24 +31,27 @@ func ValidateRecord(cat *lexicon.Catalog, collection string, data map[string]any
 	}
 
 	var errs []*ValidationError
-	p := &path{seg: "record"}
-	validateObjectInner(cat, s.ID, p, def.Record.Properties, def.Record.Required, def.Record.Nullable, data, &errs)
+	var pathBuf [16]pathSeg
+	pathBuf[0] = pathSeg{name: "record", idx: -1}
+	validateObjectInner(cat, s.ID, pathBuf[:1], def.Record.Properties, def.Record.Required, def.Record.Nullable, data, &errs)
 	return joinErrs(errs)
 }
 
 // ValidateValue validates a single value against a Field schema.
 func ValidateValue(cat *lexicon.Catalog, contextNSID string, field *lexicon.Field, val any) error {
 	var errs []*ValidationError
-	p := &path{seg: "value"}
-	validateField(cat, contextNSID, p, field, val, false, &errs)
+	var pathBuf [16]pathSeg
+	pathBuf[0] = pathSeg{name: "value", idx: -1}
+	validateField(cat, contextNSID, pathBuf[:1], field, val, false, &errs)
 	return joinErrs(errs)
 }
 
 // ValidateObject validates a map against an Object schema.
 func ValidateObject(cat *lexicon.Catalog, contextNSID string, obj *lexicon.Object, data map[string]any) error {
 	var errs []*ValidationError
-	p := &path{seg: "object"}
-	validateObjectInner(cat, contextNSID, p, obj.Properties, obj.Required, obj.Nullable, data, &errs)
+	var pathBuf [16]pathSeg
+	pathBuf[0] = pathSeg{name: "object", idx: -1}
+	validateObjectInner(cat, contextNSID, pathBuf[:1], obj.Properties, obj.Required, obj.Nullable, data, &errs)
 	return joinErrs(errs)
 }
 
@@ -63,7 +66,7 @@ func joinErrs(errs []*ValidationError) error {
 	}
 }
 
-func validateField(cat *lexicon.Catalog, nsid string, p *path, f *lexicon.Field, val any, nullable bool, errs *[]*ValidationError) {
+func validateField(cat *lexicon.Catalog, nsid string, p path, f *lexicon.Field, val any, nullable bool, errs *[]*ValidationError) {
 	if val == nil {
 		if nullable {
 			return

@@ -152,9 +152,14 @@ func (r *Repo) CheckComplete() error {
 
 // Commit creates a signed commit for the current state.
 func (r *Repo) Commit(key crypto.PrivateKey) (*Commit, error) {
+	c, _, _, err := r.commitAndEncode(key)
+	return c, err
+}
+
+func (r *Repo) commitAndEncode(key crypto.PrivateKey) (*Commit, cbor.CID, []byte, error) {
 	rootCID, err := r.Tree.WriteBlocks(r.Store)
 	if err != nil {
-		return nil, fmt.Errorf("repo: writing MST blocks: %w", err)
+		return nil, cbor.CID{}, nil, fmt.Errorf("repo: writing MST blocks: %w", err)
 	}
 
 	rev := r.Clock.Next()
@@ -166,18 +171,17 @@ func (r *Repo) Commit(key crypto.PrivateKey) (*Commit, error) {
 	}
 
 	if err := c.Sign(key); err != nil {
-		return nil, err
+		return nil, cbor.CID{}, nil, err
 	}
 
-	// Store the commit block.
 	commitData, err := encodeCommit(c)
 	if err != nil {
-		return nil, fmt.Errorf("repo: encoding commit: %w", err)
+		return nil, cbor.CID{}, nil, fmt.Errorf("repo: encoding commit: %w", err)
 	}
 	commitCID := cbor.ComputeCID(cbor.CodecDagCBOR, commitData)
 	if err := r.Store.PutBlock(commitCID, commitData); err != nil {
-		return nil, fmt.Errorf("repo: storing commit: %w", err)
+		return nil, cbor.CID{}, nil, fmt.Errorf("repo: storing commit: %w", err)
 	}
 
-	return c, nil
+	return c, commitCID, commitData, nil
 }

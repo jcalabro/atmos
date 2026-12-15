@@ -34,14 +34,12 @@ func VerifyCommitWithDirectory(ctx context.Context, dir *identity.Directory, com
 		return fmt.Errorf("sync: invalid DID in commit: %w", err)
 	}
 
-	id, err := dir.LookupDID(ctx, did)
-	if err != nil {
-		return fmt.Errorf("sync: resolving DID %s: %w", did, err)
+	pubkey, keyErr, resolveErr := dir.LookupSigningKey(ctx, did)
+	if resolveErr != nil {
+		return fmt.Errorf("sync: resolving DID %s: %w", did, resolveErr)
 	}
-
-	pubkey, err := id.PublicKey()
-	if err != nil {
-		return fmt.Errorf("sync: getting public key for %s: %w", did, err)
+	if keyErr != nil {
+		return fmt.Errorf("sync: getting public key for %s: %w", did, keyErr)
 	}
 
 	if err := commit.VerifySignature(pubkey); err != nil {

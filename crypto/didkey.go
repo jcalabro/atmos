@@ -16,15 +16,52 @@ func ParsePublicDIDKey(s string) (PublicKey, error) {
 
 // ParseP256DIDKey parses a did:key string and ensures it is a P-256 public key.
 func ParseP256DIDKey(didKey string) (*P256PublicKey, error) {
-	pub, err := ParsePublicDIDKey(didKey)
+	if !strings.HasPrefix(didKey, "did:key:") {
+		return nil, errors.New("crypto: not a did:key string")
+	}
+	var buf [104]byte
+	raw, err := decodeMultibaseInto(&buf, didKey[8:])
 	if err != nil {
 		return nil, err
 	}
-	p256, ok := pub.(*P256PublicKey)
-	if !ok {
-		return nil, errors.New("crypto: expected P-256 did:key")
+	if len(raw) < 2 {
+		return nil, errors.New("crypto: multibase data too short for multicodec prefix")
 	}
-	return p256, nil
+	if !matchPrefix(raw[:2], multicodecP256Pub) {
+		if matchPrefix(raw[:2], multicodecK256Pub) {
+			return nil, errors.New("crypto: expected P-256 did:key")
+		}
+		return nil, fmt.Errorf("crypto: unknown multicodec prefix [0x%02x, 0x%02x]", raw[0], raw[1])
+	}
+	return ParsePublicBytesP256(raw[2:])
+}
+
+// DecompressP256DIDKey parses a P-256 did:key string and decompresses its
+// 33-byte SEC1 payload directly into a 65-byte uncompressed SEC1 point
+// (0x04 || X || Y) with zero heap allocations.
+func DecompressP256DIDKey(didKey string) ([65]byte, error) {
+	var out [65]byte
+	if !strings.HasPrefix(didKey, "did:key:") {
+		return out, errors.New("crypto: not a did:key string")
+	}
+	var buf [104]byte
+	raw, err := decodeMultibaseInto(&buf, didKey[8:])
+	if err != nil {
+		return out, err
+	}
+	if len(raw) < 2 {
+		return out, errors.New("crypto: multibase data too short for multicodec prefix")
+	}
+	if !matchPrefix(raw[:2], multicodecP256Pub) {
+		return out, errors.New("crypto: expected P-256 did:key")
+	}
+	if len(raw[2:]) != 33 {
+		return out, errors.New("crypto: P-256 compressed public key must be 33 bytes")
+	}
+	if !decompressP256(&out, raw[2:]) {
+		return out, errors.New("crypto: invalid P-256 compressed public key")
+	}
+	return out, nil
 }
 
 // ParseLegacyP256Multibase parses a z-prefixed base58btc multibase string from
@@ -32,7 +69,8 @@ func ParseP256DIDKey(didKey string) (*P256PublicKey, error) {
 // SEC1 P-256 bytes (33-byte compressed or 65-byte uncompressed) as well as
 // multicodec-prefixed P-256 bytes (35 bytes).
 func ParseLegacyP256Multibase(s string) (*P256PublicKey, error) {
-	raw, err := decodeMultibaseRaw(s)
+	var buf [104]byte
+	raw, err := decodeMultibaseInto(&buf, s)
 	if err != nil {
 		return nil, err
 	}
@@ -53,10 +91,16 @@ func ParseLegacyP256Multibase(s string) (*P256PublicKey, error) {
 
 // ParsePublicMultibase parses a z-prefixed base58btc multicodec public key.
 func ParsePublicMultibase(s string) (PublicKey, error) {
-	prefix, keyBytes, err := decodeMultibase(s)
+	var buf [104]byte
+	raw, err := decodeMultibaseInto(&buf, s)
 	if err != nil {
 		return nil, err
 	}
+	if len(raw) < 2 {
+		return nil, errors.New("crypto: multibase data too short for multicodec prefix")
+	}
+	prefix := raw[:2]
+	keyBytes := raw[2:]
 
 	if matchPrefix(prefix, multicodecP256Pub) {
 		return ParsePublicBytesP256(keyBytes)

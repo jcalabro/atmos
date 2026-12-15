@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/jcalabro/atmos"
+	"github.com/jcalabro/atmos/crypto"
 	"github.com/puzpuzpuz/xsync/v4"
 )
 
@@ -226,6 +227,26 @@ func (d *Directory) LookupDIDDoc(ctx context.Context, did atmos.DID) (*Identity,
 		}
 		return id, nil
 	})
+}
+
+// LookupSigningKey resolves did and extracts its #atproto verification public
+// key without defensively cloning the cached Identity maps on cache hits.
+// Returns (pub, keyErr, resolveErr) so callers can distinguish directory/network
+// resolution errors (resolveErr != nil) from malformed/missing key errors
+// (keyErr != nil).
+func (d *Directory) LookupSigningKey(ctx context.Context, did atmos.DID) (crypto.PublicKey, error, error) {
+	if d.Cache != nil {
+		if id, ok := d.Cache.Get(ctx, "did:"+string(did)); ok && id != nil {
+			pub, keyErr := id.PublicKey()
+			return pub, keyErr, nil
+		}
+	}
+	id, resolveErr := d.LookupDID(ctx, did)
+	if resolveErr != nil {
+		return nil, nil, resolveErr
+	}
+	pub, keyErr := id.PublicKey()
+	return pub, keyErr, nil
 }
 
 // Purge removes the cached identity for a DID, forcing the next lookup to

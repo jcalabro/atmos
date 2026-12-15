@@ -121,6 +121,12 @@ func appendEntryData(buf []byte, e *EntryData) []byte {
 // KeySuffix slices point directly into data (no-copy) via ReadBytesNoCopy,
 // so data must remain valid for the lifetime of the returned NodeData.
 func DecodeNodeData(data []byte) (NodeData, error) {
+	return DecodeNodeDataInto(data, nil)
+}
+
+// DecodeNodeDataInto is like DecodeNodeData but reuses entriesBuf's backing
+// array when cap(entriesBuf) >= entryCount, avoiding a heap allocation per node.
+func DecodeNodeDataInto(data []byte, entriesBuf []EntryData) (NodeData, error) {
 	if len(data) < 3 {
 		return NodeData{}, fmt.Errorf("mst: node data too short")
 	}
@@ -134,19 +140,13 @@ func DecodeNodeData(data []byte) (NodeData, error) {
 	}
 	pos++
 
-	// Read exactly 2 map entries in canonical DAG-CBOR key order. Both keys are
-	// single ASCII chars, so length-then-bytewise ordering fixes the sequence as
-	// "e" (0x65) then "l" (0x6c). A node block is content-addressed: accepting a
-	// non-canonical key order, a duplicate key, or a missing key would let two
-	// distinct byte strings load as the same logical node — silent corruption of
-	// the content-addressing invariant. The expected-keys array enforces this.
+	// Read exactly 2 map entries in canonical DAG-CBOR key order: "e" (0x65) then "l" (0x6c).
 	expectedKeys := [2]byte{'e', 'l'}
 	for i := range 2 {
 		if pos >= len(data) {
 			return NodeData{}, fmt.Errorf("mst: unexpected end of data")
 		}
 
-		// Read key (text string, 1 byte: "e" or "l").
 		keyByte := data[pos]
 		if keyByte != 0x61 { // text(1)
 			return NodeData{}, fmt.Errorf("mst: expected text(1) key, got 0x%02x", keyByte)
@@ -164,7 +164,6 @@ func DecodeNodeData(data []byte) (NodeData, error) {
 
 		switch key {
 		case 'e':
-			// Array of entries.
 			count, newPos, err := cbor.ReadArrayHeader(data, pos)
 			if err != nil {
 				return NodeData{}, err
@@ -173,16 +172,20 @@ func DecodeNodeData(data []byte) (NodeData, error) {
 			if count > 10000 {
 				return NodeData{}, fmt.Errorf("mst: too many entries: %d", count)
 			}
-			nd.Entries = make([]EntryData, int(count))
-			for i := range int(count) {
-				pos, err = decodeEntryDataFast(data, pos, &nd.Entries[i])
+			nEntries := int(count)
+			if nEntries <= cap(entriesBuf) {
+				nd.Entries = entriesBuf[:nEntries]
+			} else {
+				nd.Entries = make([]EntryData, nEntries)
+			}
+			for j := range nEntries {
+				pos, err = decodeEntryDataFast(data, pos, &nd.Entries[j])
 				if err != nil {
-					return NodeData{}, fmt.Errorf("mst: entry %d: %w", i, err)
+					return NodeData{}, fmt.Errorf("mst: entry %d: %w", j, err)
 				}
 			}
 
 		case 'l':
-			// Left CID or null.
 			if cbor.IsNull(data, pos) {
 				pos++ // null
 			} else {
@@ -196,8 +199,6 @@ func DecodeNodeData(data []byte) (NodeData, error) {
 		}
 	}
 
-	// A node is content-addressed, so bytes after it would give the same
-	// node a second CID.
 	if pos != len(data) {
 		return NodeData{}, fmt.Errorf("mst: %d trailing bytes after node", len(data)-pos)
 	}
@@ -206,15 +207,92 @@ func DecodeNodeData(data []byte) (NodeData, error) {
 
 // decodeEntryDataFast decodes a single entry from data at pos into ed.
 func decodeEntryDataFast(data []byte, pos int, ed *EntryData) (int, error) {
+	// Fast path for canonical entry layout:
+	// 0xa4 (map(4)), 0x61 'k' (bytes), 0x61 'p' (uint), 0x61 't' (null or 41B CID), 0x61 'v' (41B CID).
+	if pos+3 < len(data) && data[pos] == 0xa4 && data[pos+1] == 0x61 && data[pos+2] == 'k' {
+		p := pos + 3
+		// Read 'k' byte string (inline 1-byte and 2-byte length headers).
+		var kBytes []byte
+		kb := data[p]
+		if kb-0x40 < 24 {
+			kLen := int(kb - 0x40)
+			if p+1+kLen <= len(data) {
+				kBytes = data[p+1 : p+1+kLen]
+				p += 1 + kLen
+			} else {
+				p = -1
+			}
+		} else if kb == 0x58 && p+2 <= len(data) && data[p+1] >= 24 {
+			kLen := int(data[p+1])
+			if p+2+kLen <= len(data) {
+				kBytes = data[p+2 : p+2+kLen]
+				p += 2 + kLen
+			} else {
+				p = -1
+			}
+		} else {
+			var err error
+			kBytes, p, err = cbor.ReadBytesNoCopy(data, p)
+			if err != nil {
+				return 0, err
+			}
+		}
+		if p >= 0 && p+3 < len(data) && data[p] == 0x61 && data[p+1] == 'p' {
+			p += 2
+			var pfx uint64
+			pb := data[p]
+			if pb < 24 {
+				pfx = uint64(pb)
+				p++
+			} else {
+				var err error
+				pfx, p, err = cbor.ReadUint(data, p)
+				if err != nil {
+					return 0, err
+				}
+			}
+			if pfx > maxKeyLen {
+				return 0, fmt.Errorf("prefix length %d exceeds max key length %d", pfx, maxKeyLen)
+			}
+			if p+3 < len(data) && data[p] == 0x61 && data[p+1] == 't' {
+				p += 2
+				var rightOpt gt.Option[cbor.CID]
+				var err error
+				if data[p] == 0xf6 {
+					p++
+				} else {
+					var rcid cbor.CID
+					rcid, p, err = cbor.ReadCIDLink(data, p)
+					if err != nil {
+						return 0, err
+					}
+					rightOpt = gt.Some(rcid)
+				}
+				if p+2 < len(data) && data[p] == 0x61 && data[p+1] == 'v' {
+					p += 2
+					vcid, nextPos, err := cbor.ReadCIDLink(data, p)
+					if err != nil {
+						return 0, err
+					}
+					ed.KeySuffix = kBytes
+					ed.PrefixLen = int(pfx)
+					ed.Right = rightOpt
+					ed.Value = vcid
+					return nextPos, nil
+				}
+			}
+		}
+	}
+
+	return decodeEntryDataSlow(data, pos, ed)
+}
+
+func decodeEntryDataSlow(data []byte, pos int, ed *EntryData) (int, error) {
 	if pos >= len(data) || data[pos] != 0xa4 { // map(4)
 		return 0, fmt.Errorf("expected map(4)")
 	}
 	pos++
 
-	// Read 4 fields in canonical DAG-CBOR key order. All keys are single ASCII
-	// chars, so the order is fixed bytewise: k(0x6b) < p(0x70) < t(0x74) < v(0x76).
-	// Enforcing position rejects non-canonical orderings and duplicate fields,
-	// preserving the content-addressing invariant for the entry's block.
 	entryKeys := [4]byte{'k', 'p', 't', 'v'}
 	for fi := range 4 {
 		if pos+1 >= len(data) || data[pos] != 0x61 {
@@ -228,7 +306,7 @@ func decodeEntryDataFast(data []byte, pos int, ed *EntryData) (int, error) {
 		}
 
 		switch key {
-		case 'k': // byte string — no-copy slice into the node's block data
+		case 'k':
 			b, newPos, err := cbor.ReadBytesNoCopy(data, pos)
 			if err != nil {
 				return 0, err
@@ -236,23 +314,20 @@ func decodeEntryDataFast(data []byte, pos int, ed *EntryData) (int, error) {
 			ed.KeySuffix = b
 			pos = newPos
 
-		case 'p': // unsigned integer
+		case 'p':
 			v, newPos, err := cbor.ReadUint(data, pos)
 			if err != nil {
 				return 0, err
 			}
-			// A prefix length can never exceed the maximum MST key length, and
-			// must fit in a non-negative int. Reject anything larger here so a
-			// hostile block cannot wrap to a negative int and panic the later
-			// keyBuf[:PrefixLen] reslice in ensureLoaded.
 			if v > maxKeyLen {
 				return 0, fmt.Errorf("prefix length %d exceeds max key length %d", v, maxKeyLen)
 			}
 			ed.PrefixLen = int(v)
 			pos = newPos
 
-		case 't': // CID or null
+		case 't':
 			if cbor.IsNull(data, pos) {
+				ed.Right = gt.None[cbor.CID]()
 				pos++ // null
 			} else {
 				cid, newPos, err := cbor.ReadCIDLink(data, pos)
@@ -263,7 +338,7 @@ func decodeEntryDataFast(data []byte, pos int, ed *EntryData) (int, error) {
 				pos = newPos
 			}
 
-		case 'v': // CID
+		case 'v':
 			cid, newPos, err := cbor.ReadCIDLink(data, pos)
 			if err != nil {
 				return 0, err

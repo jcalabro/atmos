@@ -2,8 +2,10 @@ package cbor
 
 import (
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"math"
+	"math/bits"
 	"slices"
 	"strconv"
 	"unicode/utf8"
@@ -71,9 +73,32 @@ func parseHex4(b []byte) (rune, bool) {
 // AppendJSONString appends a JSON-encoded string (with quotes and escaping) to buf.
 // Matches encoding/json escaping: control chars, ", \, and HTML-unsafe <, >, &.
 func AppendJSONString(buf []byte, s string) []byte {
+	n := len(s)
+	i := 0
+	for i+4 <= n {
+		if jsonSafeASCII[s[i]] && jsonSafeASCII[s[i+1]] && jsonSafeASCII[s[i+2]] && jsonSafeASCII[s[i+3]] {
+			i += 4
+			continue
+		}
+		break
+	}
+	for i < n && jsonSafeASCII[s[i]] {
+		i++
+	}
+	if i == n {
+		// Fast path: entire string is safe ASCII; grow once and copy in one shot.
+		buf = slices.Grow(buf, n+2)
+		start := len(buf)
+		buf = buf[:start+n+2]
+		buf[start] = '"'
+		copy(buf[start+1:], s)
+		buf[start+1+n] = '"'
+		return buf
+	}
+
 	buf = append(buf, '"')
 	start := 0
-	for i := 0; i < len(s); {
+	for i < n {
 		b := s[i]
 		if jsonSafeASCII[b] {
 			i++
@@ -119,7 +144,7 @@ func AppendJSONString(buf []byte, s string) []byte {
 		}
 		start = i
 	}
-	if start < len(s) {
+	if start < n {
 		buf = append(buf, s[start:]...)
 	}
 	buf = append(buf, '"')
@@ -175,21 +200,23 @@ func ReadJSONBytesObject(data []byte, pos int) ([]byte, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	key, pos, err := ReadJSONKey(data, pos)
+	key, pos, err := ReadJSONKeyBytes(data, pos)
 	if err != nil {
 		return nil, 0, err
 	}
-	if key != "$bytes" {
+	if string(key) != "$bytes" {
 		return nil, 0, fmt.Errorf("json: expected $bytes key, got %q", key)
 	}
-	raw, pos, err := ReadJSONString(data, pos)
+	rawBytes, pos, err := readJSONStringBytes(data, pos)
 	if err != nil {
 		return nil, 0, err
 	}
-	decoded, err := base64.RawStdEncoding.DecodeString(raw)
+	decoded := make([]byte, base64.RawStdEncoding.DecodedLen(len(rawBytes)))
+	n, err := base64.RawStdEncoding.Decode(decoded, rawBytes)
 	if err != nil {
 		return nil, 0, fmt.Errorf("json: invalid $bytes base64: %w", err)
 	}
+	decoded = decoded[:n]
 	newPos, ok := ReadJSONObjectEnd(data, pos)
 	if !ok {
 		return nil, 0, fmt.Errorf("json: expected '}' after $bytes value at pos %d", pos)
@@ -253,6 +280,21 @@ func ReadJSONKey(data []byte, pos int) (string, int, error) {
 	return key, skipWS(data, pos+1), nil
 }
 
+// ReadJSONKeyBytes reads a JSON object key and the following colon without
+// allocating a string when the key contains no escapes (returning a sub-slice
+// of data). Callers may dispatch with `switch string(key)` at zero allocation cost.
+func ReadJSONKeyBytes(data []byte, pos int) ([]byte, int, error) {
+	key, pos, err := readJSONStringBytes(data, pos)
+	if err != nil {
+		return nil, 0, err
+	}
+	pos = skipWS(data, pos)
+	if pos >= len(data) || data[pos] != ':' {
+		return nil, 0, fmt.Errorf("json: expected ':' after key at pos %d", pos)
+	}
+	return key, skipWS(data, pos+1), nil
+}
+
 // ReadJSONArrayStart reads '[' and returns position after it.
 func ReadJSONArrayStart(data []byte, pos int) (int, error) {
 	pos = skipWS(data, pos)
@@ -271,6 +313,55 @@ func ReadJSONArrayEnd(data []byte, pos int) (int, bool) {
 	return pos, false
 }
 
+// scanJSONStringFast advances pos past unescaped JSON string bytes (>= 0x20,
+// excluding '"' and '\\') 8 bytes at a time via SWAR.
+func scanJSONStringFast(data []byte, pos int) int {
+	const (
+		lo = 0x0101010101010101
+		sp = 0x2020202020202020
+		hi = 0x8080808080808080
+	)
+	for pos+8 <= len(data) {
+		w := binary.LittleEndian.Uint64(data[pos:])
+		xq := w ^ 0x2222222222222222
+		xb := w ^ 0x5c5c5c5c5c5c5c5c
+		mask := ((w-sp)&^w | (xq-lo)&^xq | (xb-lo)&^xb) & hi
+		if mask != 0 {
+			return pos + int(uint(bits.TrailingZeros64(mask))>>3)
+		}
+		pos += 8
+	}
+	for pos < len(data) && jsonStringFastChar[data[pos]] {
+		pos++
+	}
+	return pos
+}
+
+func readJSONStringBytes(data []byte, pos int) ([]byte, int, error) {
+	pos = skipWS(data, pos)
+	if pos >= len(data) || data[pos] != '"' {
+		return nil, 0, fmt.Errorf("json: expected '\"' at pos %d", pos)
+	}
+	pos++ // skip opening '"'
+	start := pos
+	pos = scanJSONStringFast(data, pos)
+	if pos < len(data) {
+		switch data[pos] {
+		case '"':
+			return data[start:pos], pos + 1, nil
+		case '\\':
+			s, end, err := readJSONStringSlow(data, start, pos)
+			if err != nil {
+				return nil, 0, err
+			}
+			return []byte(s), end, nil
+		default:
+			return nil, 0, fmt.Errorf("json: unescaped control character 0x%02x in string", data[pos])
+		}
+	}
+	return nil, 0, fmt.Errorf("json: unterminated string")
+}
+
 // ReadJSONString reads a JSON string value starting at pos (which must be '"').
 // Returns the unescaped string value and position after the closing '"'.
 func ReadJSONString(data []byte, pos int) (string, int, error) {
@@ -282,9 +373,7 @@ func ReadJSONString(data []byte, pos int) (string, int, error) {
 
 	// Fast path: no escapes.
 	start := pos
-	for pos < len(data) && jsonStringFastChar[data[pos]] {
-		pos++
-	}
+	pos = scanJSONStringFast(data, pos)
 	if pos < len(data) {
 		switch data[pos] {
 		case '"':
